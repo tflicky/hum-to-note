@@ -577,6 +577,16 @@ body.touch-dragging { -webkit-user-select: none; user-select: none; }
 .song-card.drag-src { opacity: .45; }
 .song-card.boxing { outline: 3px dashed var(--brass); outline-offset: 2px; }
 .drop-ready { outline: 2px dashed var(--brass); outline-offset: 3px; }
+.folder-card[draggable="true"] { cursor: grab; }
+.folder-card.drop-before { box-shadow: -6px 0 0 -1px var(--brass); }
+.folder-card.drop-after { box-shadow: 6px 0 0 -1px var(--brass); }
+.crumb[data-crumb] { color: var(--muted); }
+.crumb[data-crumb]:hover { color: var(--ink); text-decoration: underline; }
+.ctx-menu { position: fixed; z-index: 60; max-height: min(70vh, 520px); overflow-y: auto; }
+.ctx-menu .ctx-head { font-size: .78rem; font-weight: 700; color: var(--muted); padding: 6px 12px 4px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-menu .menu-item:disabled { opacity: .55; cursor: default; background: none; }
+.ctx-menu .menu-item .ii { width: 1.1em; height: 1.1em; vertical-align: -.15em; }
+.ctx-menu .ctx-back { color: var(--muted); font-size: .9rem; }
 .drop-hover { outline: 3px solid var(--brass) !important; outline-offset: 3px; transform: scale(1.03); transition: transform .1s; }
 #crumbRoot.drop-ready { border-radius: 6px; padding: 0 6px; }
 .fing .pw { fill: #fff; stroke: var(--ink); stroke-width: 1; }
@@ -749,7 +759,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   .song-tools .btn { padding: 7px 10px; font-size: .86rem; }
   /* edit mode: keep the toolbar (Done, Undo, Redo…) at the top while you scroll; Practice/Remix wait until you're done */
   #songView.editing .song-tools { position: sticky; top: 0; z-index: 40; background: var(--panel); margin: 0 -12px 10px; padding: 8px 12px; border-bottom: 1.5px solid var(--line); }
-  #songView.editing #practiceSong, #songView.editing #dupSong { display: none; }
+  #songView.editing #practiceSong { display: none; }
   .seq { padding: 8px; gap: 6px; }
   /* the edit panel is a sheet at the bottom of the screen while a note is picked */
   #songView .editpanel { display: none; }
@@ -898,9 +908,13 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   <section id="view-songs" hidden>
     <div id="songHome">
       <div class="songs-top">
-        <button id="newSong" type="button" class="btn primary">＋ New song</button>
+        <span class="menu-wrap new-song-wrap"><button id="newSong" type="button" class="btn primary menubtn" aria-haspopup="true" aria-expanded="false">＋ New song ▾</button>
+          <div class="menu list-menu" hidden>
+            <button type="button" class="menu-item" data-newsong="blank">✏️ Blank song</button>
+            <button type="button" class="menu-item" data-newsong="type">⌨️ Type or paste notes</button>
+            <button id="importMidi" type="button" class="menu-item" title="Turn a .mid file into a song (or drop one on this page)">🎹 Import MIDI file</button>
+          </div></span>
         <button id="newFolder" type="button" class="btn"><span id="newFolderIcon"></span> New folder</button>
-        <button id="importMidi" type="button" class="btn" title="Turn a .mid file into a song (or drop one on this page)">🎹 Import MIDI</button>
         <input id="importMidiFile" type="file" accept=".mid,.midi,.kar,audio/midi,audio/x-midi" multiple hidden>
         <div id="mySearchWrap" class="my-search" hidden>
           <input id="mySearch" type="search" placeholder="🔍 Search your songs…" aria-label="Search your songs" autocomplete="off">
@@ -915,6 +929,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         <button id="deleteFolder" type="button" class="btn danger">Delete folder</button>
       </div>
       <div id="folderList"></div>
+      <div id="ctxMenu" class="menu list-menu ctx-menu" role="menu" hidden></div>
       <div id="songList"></div>
       <div id="selectBar" class="selectbar" hidden>
         <span id="selCount">Tap songs to select them</span>
@@ -963,7 +978,6 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
           <button id="editModeBtn" type="button" class="btn" aria-pressed="false">✏️ Edit</button>
           <button id="songPhrasesBtn" type="button" class="btn edit-only" title="Adjust practice phrases (P)" aria-keyshortcuts="P">✂ Phrases</button>
           <button id="practiceSong" type="button" class="btn">🎯 Practice</button>
-          <button id="dupSong" type="button" class="btn" title="Make your own copy to change, named “… Remix”">🎛 Remix</button>
           <button id="singSong" type="button" class="btn" title="Hum more notes into this song">🎤 Hum</button>
           <span class="undo-pair"><button id="undoSong" type="button" class="btn" title="Undo (Ctrl+Z / ⌘Z)">↩ Undo</button><button id="redoSong" type="button" class="btn" title="Redo (Ctrl+Y / ⌘⇧Z)">↪ Redo</button></span>
           <span class="menu-wrap"><button type="button" class="btn menubtn" aria-haspopup="true" aria-expanded="false">🎚 Key<span class="wide-only"> &amp; octave</span> ▾</button>
@@ -2173,6 +2187,20 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   const folderName = id => { const f = folders.find(x => x.id === id); return f ? f.name : null; };
   const inFolder = id => songs.filter(sg => (sg.folder || null) === id && (id === null || folders.some(f => f.id === id)));
   const looseSongs = () => songs.filter(sg => !sg.folder || !folders.some(f => f.id === sg.folder));
+  // Folders can sit inside folders: f.parent is the folder it's in (none = top level). Order in `folders` is display order.
+  const parentOf = f => f && f.parent && folders.some(x => x.id === f.parent) ? f.parent : null;
+  const childFolders = pid => folders.filter(f => parentOf(f) === (pid || null));
+  function folderPath(id) { // [top, …, this folder]
+    const out = []; let f = folders.find(x => x.id === id);
+    while (f && !out.includes(f)) { out.unshift(f); f = folders.find(x => x.id === parentOf(f)); }
+    return out;
+  }
+  const isInside = (id, anc) => folderPath(id).some(f => f.id === anc); // id is anc, or somewhere under it
+  function folderTree(skip) { // every folder, parents before their children, with depth (skipping one folder and all under it)
+    const out = [], walk = (pid, d) => childFolders(pid).forEach(f => { if (skip && f.id === skip) return; out.push({ f, d }); walk(f.id, d + 1); });
+    walk(null, 0); return out;
+  }
+  const folderOptions = (skip) => folderTree(skip).map(({ f, d }) => '<option value="' + f.id + '">' + "   ".repeat(d) + '📁 ' + esc(f.name) + '</option>').join("");
 
   // ---------- Song library (public-domain tunes, concert pitch) ----------
   const LIB_CATS = [["all", "All"], ["kids", "🧸 Kids"], ["holiday", "🎄 Holiday"], ["classical", "🎻 Classical"], ["folk", "🪕 Folk & hymns"]];
@@ -2263,7 +2291,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function setPreviewMode(on) {
     $("songView").classList.toggle("preview", on);
     $("previewNote").hidden = !on;
-    ["undoSong", "redoSong", "typeNotes", "deleteSong", "singSong", "practiceSong", "editModeBtn", "songOctDown", "songOctUp", "songKeyDown", "songKeyUp", "dupSong"].forEach(id => { $(id).hidden = on; });
+    ["undoSong", "redoSong", "typeNotes", "deleteSong", "singSong", "practiceSong", "editModeBtn", "songOctDown", "songOctUp", "songKeyDown", "songKeyUp"].forEach(id => { $(id).hidden = on; });
     if (on) $("unmergeSong").hidden = true;
   }
   function previewLibrary(id) {
@@ -2471,8 +2499,9 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       + '</button>';
   }
   function folderCard(f) {
-    const hex = folderHex(f), n = inFolder(f.id).length;
-    return '<button type="button" class="song-card folder-card" data-folder="' + f.id + '"' + (hex ? ' style="--fc:' + hex + '"' : '') + '><span class="emo" aria-hidden="true">' + folderIcon(hex) + '</span><span><span class="nm">' + esc(f.name) + '</span><span class="ct">' + n + (n === 1 ? ' song' : ' songs') + '</span></span></button>';
+    const hex = folderHex(f), n = inFolder(f.id).length, sub = childFolders(f.id).length;
+    const ct = (sub ? sub + (sub === 1 ? ' folder · ' : ' folders · ') : '') + n + (n === 1 ? ' song' : ' songs');
+    return '<button type="button" class="song-card folder-card" data-folder="' + f.id + '" draggable="true"' + (hex ? ' style="--fc:' + hex + '"' : '') + '><span class="emo" aria-hidden="true">' + folderIcon(hex) + '</span><span><span class="nm">' + esc(f.name) + '</span><span class="ct">' + ct + '</span></span></button>';
   }
   function showSongHome() {
     markLoc();
@@ -2485,10 +2514,11 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     $("crumbs").classList.toggle("in-folder", !!curFolder);
     const hex = folderHex(folders.find(f => f.id === curFolder));
     const fname = folderName(curFolder) || "";
-    $("crumbFolder").innerHTML = curFolder ? '<span class="crumb-sep">›</span> ' + folderIcon(hex) + ' <input id="folderTitleInput" class="title-input folder-title" type="text" aria-label="Folder name (click to rename)" title="Click to rename" maxlength="60" autocomplete="off" size="' + Math.max(4, fname.length + 1) + '" value="' + esc(fname) + '">' : "";
+    const ancestors = curFolder ? folderPath(curFolder).slice(0, -1) : [];
+    $("crumbFolder").innerHTML = curFolder ? ancestors.map(a => '<span class="crumb-sep">›</span><button type="button" class="crumb" data-crumb="' + a.id + '">' + esc(a.name) + '</button>').join("") + '<span class="crumb-sep">›</span> ' + folderIcon(hex) + ' <input id="folderTitleInput" class="title-input folder-title" type="text" aria-label="Folder name (click to rename)" title="Click to rename" maxlength="60" autocomplete="off" size="' + Math.max(4, fname.length + 1) + '" value="' + esc(fname) + '">' : "";
     $("folderTools").hidden = !curFolder || picking || searching;
     if (curFolder) renderFolderColors();
-    $("newFolder").hidden = !!curFolder;
+    $("newFolder").hidden = false;
     $("selectMode").hidden = !songs.length;
     if (searching) {
       // search everything: song names, the folder they're in, and folder names
@@ -2503,11 +2533,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       renderLibrary();
       return;
     }
-    $("folderList").innerHTML = (!curFolder && folders.length) ? '<div class="subhead">Folders</div><div class="song-grid">' + folders.map(folderCard).join("") + '</div>' : "";
+    const subs = childFolders(curFolder);
+    $("folderList").innerHTML = subs.length ? '<div class="subhead">Folders</div><div class="song-grid">' + subs.map(folderCard).join("") + '</div>' : "";
     const list = curFolder ? inFolder(curFolder) : looseSongs();
-    const head = (!curFolder && folders.length) ? '<div class="subhead">Songs</div>' : "";
+    const head = subs.length ? '<div class="subhead">Songs</div>' : "";
     const empty = curFolder
-      ? '<div class="empty-songs">This folder is empty. Press <strong>New song</strong>, or select songs elsewhere and move them here.</div>'
+      ? (subs.length ? "" : '<div class="empty-songs">This folder is empty. Press <strong>New song</strong>, or right-click songs elsewhere and move them here.</div>')
       : (songs.length ? "" : '<div class="empty-songs">No songs yet. Press <strong>New song</strong>, save a melody from the Hum tab, or remix one from the library below.</div>');
     $("songList").innerHTML = list.length ? head + '<div class="song-grid">' + list.map(sg => songCard(sg)).join("") + '</div>' : (empty ? '<div class="song-grid">' + empty + '</div>' : "");
     updateSelectBar();
@@ -2525,7 +2556,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     $("mergeSel").title = picked.length < 2 ? "Select 2 or more songs to merge" : "Merge in the order you picked them";
     $("moveSel").disabled = !picked.length;
     $("moveSel").innerHTML = '<option value="" selected>Choose…</option><option value="__none">Your songs (no folder)</option>'
-      + folders.map(f => '<option value="' + f.id + '">📁 ' + esc(f.name) + '</option>').join("")
+      + folderOptions()
       + '<option value="__new">＋ New folder…</option>';
   }
   function setPicking(on) { picking = on; picked = []; showSongHome(); }
@@ -2538,7 +2569,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     return { items: r.items.map(x => convertItem(x, true, ss)), bad: r.bad, sheet, lyricLines: r.lyricLines || 0, title: r.title || "" };
   }
   function fillFolderSelect(sel, val) {
-    sel.innerHTML = '<option value="">None</option>' + folders.map(f => '<option value="' + f.id + '">📁 ' + esc(f.name) + '</option>').join("");
+    sel.innerHTML = '<option value="">None</option>' + folderOptions();
     sel.value = val || "";
   }
   // ---------- Editing a song in place ----------
@@ -2695,7 +2726,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     let fid = target === "__none" ? null : target;
     if (target === "__new") {
       const n = prompt("New folder name:"); if (!n || !n.trim()) { updateSelectBar(); return; }
-      fid = newId("f"); folders.push({ id: fid, name: n.trim() });
+      fid = newId("f"); folders.push(Object.assign({ id: fid, name: n.trim() }, curFolder ? { parent: curFolder } : {}));
     }
     songs.forEach(sg => { if (picked.includes(sg.id)) sg.folder = fid; });
     storeSongs();
@@ -2900,7 +2931,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     e.target.value = "";
   });
   // drop .mid files anywhere on the Songs tab
-  const fileDrag = e => !dragIds && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !$("view-songs").hidden;
+  const fileDrag = e => !dragIds && !dragFolder && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !$("view-songs").hidden;
   document.addEventListener("dragover", e => { if (fileDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
   document.addEventListener("drop", async e => {
     if (!fileDrag(e)) return;
@@ -2936,11 +2967,11 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const t = $("songTitleInput"); t.focus(); t.select();
   }
   document.addEventListener("click", e => { const b = e.target.closest("[data-newsong]"); if (b) newSong(b.dataset.newsong === "type"); });
-  $("newSong").addEventListener("click", () => newSong(false));
   $("crumbRoot").addEventListener("click", () => { curFolder = null; showSongHome(); });
+  $("crumbFolder").addEventListener("click", e => { const b = e.target.closest("[data-crumb]"); if (b) { curFolder = b.dataset.crumb; showSongHome(); } });
   $("newFolder").addEventListener("click", () => {
     const n = prompt("Folder name:"); if (!n || !n.trim()) return;
-    folders.push({ id: newId("f"), name: n.trim() }); storeSongs(); showSongHome();
+    folders.push(Object.assign({ id: newId("f"), name: n.trim() }, curFolder ? { parent: curFolder } : {})); storeSongs(); showSongHome();
   });
   // The folder name at the top is a text box: click it and type to rename (saves as you type)
   let folderTitleTimer = null;
@@ -2965,12 +2996,19 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     clearTimeout(folderTitleTimer); saveFolderTitle(e.target);
     const f = folders.find(x => x.id === curFolder); if (f) { e.target.value = f.name; e.target.size = Math.max(4, f.name.length + 1); }
   });
-  $("deleteFolder").addEventListener("click", () => {
-    const f = folders.find(x => x.id === curFolder); if (!f) return;
-    if (!confirm('Delete the folder "' + f.name + '"?\nThe songs inside will move to Your songs, not be deleted.')) return;
-    songs.forEach(sg => { if (sg.folder === f.id) sg.folder = null; });
-    folders = folders.filter(x => x.id !== f.id); curFolder = null; storeSongs(); showSongHome();
-  });
+  // Deleting a folder keeps what was in it: its songs and folders move up to where the folder was
+  function deleteFolder(id) {
+    const f = folders.find(x => x.id === id); if (!f) return;
+    const up = parentOf(f), where = up ? "“" + folderName(up) + "”" : "Your songs";
+    if (!confirm('Delete the folder "' + f.name + '"?\nWhat\'s inside will move to ' + where + ', not be deleted.')) return;
+    songs.forEach(sg => { if (sg.folder === f.id) sg.folder = up; });
+    folders.forEach(x => { if (x.parent === f.id) { if (up) x.parent = up; else delete x.parent; } });
+    folders = folders.filter(x => x.id !== f.id);
+    if (curFolder && !folders.some(x => x.id === curFolder)) curFolder = up;
+    storeSongs(); showSongHome();
+    toast("Deleted the folder “" + f.name + "”");
+  }
+  $("deleteFolder").addEventListener("click", () => deleteFolder(curFolder));
   $("selectMode").addEventListener("click", () => setPicking(!picking));
   $("cancelSel").addEventListener("click", () => setPicking(false));
   $("mergeSel").addEventListener("click", mergePicked);
@@ -3036,12 +3074,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
 
   // Drag songs onto a folder (or onto "Your songs" to take them out of a folder)
   let dragIds = null;
-  const dropTargets = () => [...document.querySelectorAll("#folderList .folder-card, #crumbs.in-folder #crumbRoot, #newFolder:not([hidden])")];
+  const dropTargets = () => [...document.querySelectorAll("#folderList .folder-card, #crumbs.in-folder #crumbRoot, #crumbFolder [data-crumb], #newFolder:not([hidden])")];
   function targetFor(el) {
     if (!el) return null;
     const song = el.closest("#songList .song-card[data-id]"); // dropping a song on a song: merge them
     if (song && dragIds && !dragIds.includes(song.dataset.id)) return song;
-    return el.closest("#folderList .folder-card, #crumbs.in-folder #crumbRoot, #newFolder");
+    return el.closest("#folderList .folder-card, #crumbs.in-folder #crumbRoot, #crumbFolder [data-crumb], #newFolder");
   }
   // The merge dialog: pick the order and a name
   let mergeOrders = [], mergeOrderIdx = 0;
@@ -3079,8 +3117,63 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     toast(dropTargets().some(t => t.classList.contains("folder-card")) || curFolder ? "Drop on a folder to move it, or on another song to merge" : "Drop on another song to merge, or on “New folder”");
   });
   document.addEventListener("dragend", () => {
-    dragIds = null;
-    document.querySelectorAll(".drag-src, .drop-ready, .drop-hover, .merge-hover").forEach(x => x.classList.remove("drag-src", "drop-ready", "drop-hover", "merge-hover"));
+    dragIds = null; dragFolder = null;
+    document.querySelectorAll(".drag-src, .drop-ready, .drop-hover, .merge-hover, .drop-before, .drop-after").forEach(x => x.classList.remove("drag-src", "drop-ready", "drop-hover", "merge-hover", "drop-before", "drop-after"));
+  });
+  // Drag a folder: onto the left or right edge of another folder to put it before or after it,
+  // onto its middle to put it inside, or onto "Your songs" or a folder name at the top to move it up there
+  let dragFolder = null;
+  function folderDropAt(el, x) {
+    if (!el || !dragFolder) return null;
+    const c = el.closest && el.closest("#crumbs.in-folder #crumbRoot, #crumbFolder [data-crumb]");
+    if (c) { const to = c.dataset.crumb || null; return to && isInside(to, dragFolder) ? null : { t: c, mode: "into", to }; }
+    const card = el.closest && el.closest("#folderList .folder-card[data-folder]");
+    if (!card || isInside(card.dataset.folder, dragFolder)) return null;
+    const r = card.getBoundingClientRect(), fx = (x - r.left) / r.width;
+    return { t: card, mode: fx < .3 ? "before" : fx > .7 ? "after" : "into", to: card.dataset.folder };
+  }
+  function showFolderHover(h) {
+    document.querySelectorAll(".drop-hover, .drop-before, .drop-after").forEach(x => x.classList.remove("drop-hover", "drop-before", "drop-after"));
+    if (h) h.t.classList.add(h.mode === "into" ? "drop-hover" : "drop-" + h.mode);
+  }
+  function moveFolder(id, mode, to) {
+    const f = folders.find(x => x.id === id); if (!f) return;
+    to = to || null;
+    if (mode === "into") {
+      if (to && isInside(to, id)) return;
+      if (parentOf(f) === to) return;
+      if (to) f.parent = to; else delete f.parent;
+      folders.splice(folders.indexOf(f), 1); folders.push(f); // last among its new neighbors
+      storeSongs(); showSongHome();
+      toast("Moved “" + f.name + "” to " + (to ? folderName(to) : "Your songs"));
+      return;
+    }
+    const tf = folders.find(x => x.id === to); if (!tf || tf === f) return;
+    const np = parentOf(tf); if (np && isInside(np, id)) return;
+    folders.splice(folders.indexOf(f), 1);
+    if (np) f.parent = np; else delete f.parent;
+    folders.splice(folders.indexOf(tf) + (mode === "after" ? 1 : 0), 0, f);
+    storeSongs(); showSongHome();
+  }
+  $("folderList").addEventListener("dragstart", e => {
+    const c = e.target.closest(".folder-card[data-folder]"); if (!c) return;
+    dragFolder = c.dataset.folder; dragIds = null; closeCtx();
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", c.querySelector(".nm").textContent); } catch (err) {}
+    c.classList.add("drag-src");
+    toast("Drop on a folder's edge to reorder, or on its middle to put it inside");
+  });
+  document.addEventListener("dragover", e => {
+    if (!dragFolder) return;
+    const h = folderDropAt(e.target, e.clientX); showFolderHover(h);
+    if (h) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+  });
+  document.addEventListener("drop", e => {
+    if (!dragFolder) return;
+    const h = folderDropAt(e.target, e.clientX), id = dragFolder;
+    if (h) e.preventDefault();
+    document.dispatchEvent(new Event("dragend"));
+    if (h) moveFolder(id, h.mode, h.to);
   });
   document.addEventListener("dragover", e => {
     if (!dragIds) return;
@@ -3097,7 +3190,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     dropOn(t);
   });
 
-  // Phones and tablets: press and hold a song, then drag it with your finger
+  // Phones and tablets: press and hold a song or folder, then drag it with your finger (or let go to see its menu)
   let holdTimer = null, touchDrag = null; // touchDrag = { ghost, x, y, dx, dy, scroller }
   function cancelHold() { clearTimeout(holdTimer); holdTimer = null; }
   function endTouchDrag() {
@@ -3106,23 +3199,27 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     touchDrag = null; document.body.classList.remove("touch-dragging");
     document.dispatchEvent(new Event("dragend"));
   }
-  $("songList").addEventListener("touchstart", e => {
-    const c = e.target.closest(".song-card[data-id]"); if (!c || e.touches.length > 1) return;
+  function startHold(e) {
+    const c = e.target.closest(".song-card[data-id], .folder-card[data-folder]"); if (!c || e.touches.length > 1) return;
     const t0 = e.touches[0], sx = t0.clientX, sy = t0.clientY;
     cancelHold();
     holdTimer = setTimeout(() => {
       holdTimer = null;
       const id = c.dataset.id, r = c.getBoundingClientRect();
-      dragIds = picking && picked.includes(id) ? picked.slice() : [id];
+      closeCtx();
+      if (c.dataset.folder) { dragFolder = c.dataset.folder; dragIds = null; }
+      else dragIds = picking && picked.includes(id) ? picked.slice() : [id];
       const ghost = c.cloneNode(true);
-      ghost.classList.add("drag-ghost"); ghost.removeAttribute("data-id");
-      if (dragIds.length > 1) ghost.insertAdjacentHTML("beforeend", '<span class="ghost-count">' + dragIds.length + '</span>');
+      ghost.classList.add("drag-ghost"); ghost.removeAttribute("data-id"); ghost.removeAttribute("data-folder");
+      if (dragIds && dragIds.length > 1) ghost.insertAdjacentHTML("beforeend", '<span class="ghost-count">' + dragIds.length + '</span>');
       ghost.style.width = r.width + "px";
       document.body.appendChild(ghost);
-      touchDrag = { ghost, x: sx, y: sy, dx: sx - r.left, dy: sy - r.top, scroller: null };
+      touchDrag = { ghost, card: c, sx, sy, moved: false, x: sx, y: sy, dx: sx - r.left, dy: sy - r.top, scroller: null };
       document.body.classList.add("touch-dragging");
-      document.querySelectorAll("#songList .song-card").forEach(x => x.classList.toggle("drag-src", dragIds.includes(x.dataset.id)));
-      dropTargets().forEach(t => t.classList.add("drop-ready"));
+      if (dragIds) {
+        document.querySelectorAll("#songList .song-card").forEach(x => x.classList.toggle("drag-src", dragIds.includes(x.dataset.id)));
+        dropTargets().forEach(t => t.classList.add("drop-ready"));
+      } else c.classList.add("drag-src");
       moveGhost();
       // scroll the page when the finger is near the top or bottom edge
       touchDrag.scroller = setInterval(() => {
@@ -3132,13 +3229,17 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         hoverAt();
       }, 30);
       if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) {}
-      toast("Drop on a song to merge, or on a folder to move it");
+      toast(dragFolder ? "Drag to a folder's edge to reorder, or its middle to put it inside. Let go to see options" : "Drop on a song to merge, or on a folder to move it. Let go to see options");
     }, 350);
     c.dataset.sx = sx; c.dataset.sy = sy;
-  }, { passive: true });
+  }
+  $("songList").addEventListener("touchstart", startHold, { passive: true });
+  $("folderList").addEventListener("touchstart", startHold, { passive: true });
   function moveGhost() { const d = touchDrag; d.ghost.style.transform = "translate(" + (d.x - d.dx) + "px," + (d.y - d.dy) + "px) scale(.92) rotate(-2deg)"; }
   function hoverAt() {
-    const t = targetFor(document.elementFromPoint(touchDrag.x, touchDrag.y));
+    const el = document.elementFromPoint(touchDrag.x, touchDrag.y);
+    if (dragFolder) { const h = folderDropAt(el, touchDrag.x); showFolderHover(h); return h; }
+    const t = targetFor(el);
     document.querySelectorAll(".drop-hover, .merge-hover").forEach(x => { if (x !== t) x.classList.remove("drop-hover", "merge-hover"); });
     if (t) t.classList.add(t.dataset.id ? "merge-hover" : "drop-hover");
     return t;
@@ -3146,25 +3247,134 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   document.addEventListener("touchmove", e => {
     const p = e.touches[0];
     if (holdTimer) { // moved before the hold finished: it's a scroll, not a drag
-      const c = e.target.closest && e.target.closest(".song-card[data-id]");
+      const c = e.target.closest && e.target.closest(".song-card[data-id], .folder-card[data-folder]");
       if (!c || Math.hypot(p.clientX - c.dataset.sx, p.clientY - c.dataset.sy) > 10) cancelHold();
       return;
     }
     if (!touchDrag) return;
     e.preventDefault();
     touchDrag.x = p.clientX; touchDrag.y = p.clientY;
+    if (Math.hypot(p.clientX - touchDrag.sx, p.clientY - touchDrag.sy) > 10) touchDrag.moved = true;
     moveGhost(); hoverAt();
   }, { passive: false });
   document.addEventListener("touchend", e => {
     cancelHold();
     if (!touchDrag) return;
     e.preventDefault(); // no click on the card underneath
+    if (!touchDrag.moved) { const card = touchDrag.card, x = touchDrag.x, y = touchDrag.y; endTouchDrag(); openCtxFor(card, x, y); return; }
+    if (dragFolder) { const h = hoverAt(), id = dragFolder; endTouchDrag(); if (h) moveFolder(id, h.mode, h.to); return; }
     const t = hoverAt();
     if (t) dropOn(t); else endTouchDrag();
     endTouchDrag();
   }, { passive: false });
   document.addEventListener("touchcancel", () => { cancelHold(); endTouchDrag(); });
-  $("songList").addEventListener("contextmenu", e => { if (e.target.closest(".song-card[data-id]") && (holdTimer || touchDrag)) e.preventDefault(); });
+  // ---- Right-click (or press and hold) a song or folder: Duplicate, Move to folder, Delete ----
+  let cmenu = null; // { kind: "song", ids } or { kind: "folder", id }, plus where it was opened (x, y)
+  function closeCtx() { const m = $("ctxMenu"); if (m) m.hidden = true; cmenu = null; }
+  const songFolderOf = sg => sg.folder && folders.some(f => f.id === sg.folder) ? sg.folder : null;
+  function openCtxFor(card, x, y) {
+    if (!card || !card.isConnected) return;
+    if (!x && !y) { const r = card.getBoundingClientRect(); x = r.left + 20; y = r.top + 20; } // opened from the keyboard
+    closeMenus();
+    if (card.dataset.folder) cmenu = { kind: "folder", id: card.dataset.folder, x, y };
+    else { const id = card.dataset.id; cmenu = { kind: "song", ids: picking && picked.includes(id) ? picked.slice() : [id], x, y }; }
+    $("ctxMenu").hidden = false;
+    drawCtx("main");
+  }
+  function placeCtx() {
+    const m = $("ctxMenu");
+    if (window.innerWidth <= 600) { m.style.left = m.style.top = ""; return; } // phones: a sheet at the bottom
+    m.style.left = "0px"; m.style.top = "0px";
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(cmenu.x, window.innerWidth - r.width - 8)) + "px";
+    m.style.top = Math.max(8, Math.min(cmenu.y, window.innerHeight - r.height - 8)) + "px";
+  }
+  function drawCtx(view) {
+    const m = $("ctxMenu"), c = cmenu;
+    const one = c.kind === "song" && c.ids.length === 1 ? songs.find(x => x.id === c.ids[0]) : null;
+    const f = c.kind === "folder" ? folders.find(x => x.id === c.id) : null;
+    const title = f ? f.name : one ? one.name : c.ids.length + " songs";
+    if (view === "main") {
+      m.innerHTML = '<div class="ctx-head">' + esc(title) + '</div>'
+        + (f ? '<button type="button" class="menu-item" data-ctx="open">📂 Open</button>'
+             : '<button type="button" class="menu-item" data-ctx="dup">📄 Duplicate</button>')
+        + '<button type="button" class="menu-item" data-ctx="move">📁 Move to folder…</button>'
+        + '<button type="button" class="menu-item danger" data-ctx="del">🗑 Delete' + (f ? " folder" : "") + '</button>';
+    } else {
+      const cur = f ? parentOf(f) : one ? songFolderOf(one) : undefined;
+      const opt = (to, label, pad) => '<button type="button" class="menu-item" data-to="' + to + '"' + (pad ? ' style="padding-left:' + pad + 'px"' : '') + (cur === (to || null) ? ' disabled aria-current="true"' : '') + '>' + label + (cur === (to || null) ? ' ✓' : '') + '</button>';
+      m.innerHTML = '<button type="button" class="menu-item ctx-back" data-ctx="back">← Move “' + esc(title) + '” to…</button>'
+        + opt("", "🏠 Your songs")
+        + folderTree(f ? f.id : null).map(({ f: x, d }) => opt(x.id, folderIcon(folderHex(x)) + " " + esc(x.name), 12 + 18 * (d + 1))).join("")
+        + '<button type="button" class="menu-item" data-to="__new">＋ New folder…</button>';
+    }
+    placeCtx();
+    const b = m.querySelector("button:not([disabled])"); if (b) b.focus({ preventScroll: true });
+  }
+  function copyName(name) { // "Copy of Song", then "Copy of Song 2", …
+    const base = "Copy of " + name; let out = base, n = 2;
+    while (songs.some(x => x.name === out)) out = base + " " + n++;
+    return out;
+  }
+  function duplicateSongs(ids) {
+    const made = [];
+    ids.forEach(id => {
+      const sg = songs.find(x => x.id === id); if (!sg) return;
+      const copy = JSON.parse(JSON.stringify(sg));
+      copy.id = newId("s"); copy.name = copyName(sg.name);
+      songs.splice(songs.indexOf(sg) + 1, 0, copy); made.push(copy);
+    });
+    if (!made.length) return;
+    if (!storeSongs()) alert("Couldn't save to this browser's storage. Use Export to keep a copy.");
+    picking = false; picked = []; showSongHome();
+    toast(made.length === 1 ? "Made “" + made[0].name + "”" : "Made " + made.length + " copies");
+  }
+  function moveSongsTo(ids, fid) {
+    songs.forEach(sg => { if (ids.includes(sg.id)) sg.folder = fid; });
+    storeSongs();
+    if (picking) picked = picked.filter(id => !ids.includes(id));
+    showSongHome();
+    toast("Moved " + (ids.length === 1 ? "“" + (songs.find(x => x.id === ids[0]) || {}).name + "”" : ids.length + " songs") + " to " + (fid ? folderName(fid) : "Your songs"));
+  }
+  function deleteSongs(ids) {
+    const one = ids.length === 1 ? songs.find(x => x.id === ids[0]) : null;
+    if (!confirm((one ? 'Delete "' + one.name + '"?' : "Delete " + ids.length + " songs?") + " This can't be undone.")) return;
+    ids.forEach(id => forgetPractice(id));
+    songs = songs.filter(x => !ids.includes(x.id)); storeSongs();
+    picked = picked.filter(id => !ids.includes(id)); if (!picked.length) picking = false;
+    showSongHome();
+    toast(one ? "Deleted “" + one.name + "”" : "Deleted " + ids.length + " songs");
+  }
+  document.addEventListener("contextmenu", e => {
+    const card = e.target.closest("#songList .song-card[data-id], #folderList .folder-card[data-folder]"); if (!card) return;
+    e.preventDefault();
+    if (holdTimer || touchDrag) return; // phones: the hold is handled by the touch code
+    openCtxFor(card, e.clientX, e.clientY);
+  });
+  $("ctxMenu").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || b.disabled || !cmenu) return;
+    e.stopPropagation();
+    const c = cmenu, act = b.dataset.ctx;
+    if (act === "move") { drawCtx("move"); return; }
+    if (act === "back") { drawCtx("main"); return; }
+    closeCtx();
+    if (act === "dup") duplicateSongs(c.ids);
+    else if (act === "del") { if (c.kind === "song") deleteSongs(c.ids); else deleteFolder(c.id); }
+    else if (act === "open") { curFolder = c.id; showSongHome(); }
+    else if (b.dataset.to != null) {
+      let to = b.dataset.to || null;
+      if (to === "__new") {
+        const n = prompt("New folder name:"); if (!n || !n.trim()) return;
+        to = newId("f"); folders.push(Object.assign({ id: to, name: n.trim() }, curFolder ? { parent: curFolder } : {}));
+      }
+      if (c.kind === "song") moveSongsTo(c.ids, to); else { moveFolder(c.id, "into", to); storeSongs(); showSongHome(); }
+    }
+  });
+  document.addEventListener("mousedown", e => { if (cmenu && !e.target.closest("#ctxMenu")) closeCtx(); });
+  document.addEventListener("touchstart", e => { if (cmenu && !e.target.closest("#ctxMenu")) closeCtx(); }, { passive: true });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && cmenu) closeCtx(); });
+  window.addEventListener("resize", () => { if (cmenu) closeCtx(); });
+  window.addEventListener("scroll", () => { if (cmenu && window.innerWidth > 600) closeCtx(); }, { passive: true });
 
   function dropOn(t) {
     const ids = dragIds; dragIds = null;
@@ -3172,9 +3382,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (t.dataset.id) { document.dispatchEvent(new Event("dragend")); askMerge(ids, t.dataset.id); return; }
     let fid;
     if (t.id === "crumbRoot") fid = null;
+    else if (t.dataset.crumb) fid = t.dataset.crumb;
     else if (t.id === "newFolder") {
       const n = prompt("New folder name:"); if (!n || !n.trim()) { document.dispatchEvent(new Event("dragend")); return; }
-      fid = newId("f"); folders.push({ id: fid, name: n.trim() });
+      fid = newId("f"); folders.push(Object.assign({ id: fid, name: n.trim() }, curFolder ? { parent: curFolder } : {}));
     } else fid = t.dataset.folder;
     songs.forEach(sg => { if (ids.includes(sg.id)) sg.folder = fid; });
     storeSongs();
@@ -3189,15 +3400,6 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const fromLib = isPreview(), sg = currentSong(); curFolder = !fromLib && sg && sg.folder && folders.some(f => f.id === sg.folder) ? sg.folder : null;
     showSongHome();
     if (fromLib) $("library").scrollIntoView({ block: "start" });
-  });
-  $("dupSong").addEventListener("click", () => {
-    const sg = currentSong(); if (!sg || isPreview()) return;
-    const copy = JSON.parse(JSON.stringify(sg));
-    copy.id = newId("s"); copy.name = remixName(sg.name);
-    songs.splice(songs.indexOf(sg) + 1, 0, copy);
-    if (!storeSongs()) alert("Couldn't save to this browser's storage. Use Export to keep a copy.");
-    openSong(copy.id, true); setSongEditing(true, false);
-    announceRemix(copy, { song: sg.id, name: sg.name });
   });
   // Opening a fresh remix: slide the new song in and say plainly that it is a separate copy
   let remixFrom = null;
@@ -3240,7 +3442,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     try {
       const data = JSON.parse(await f.text());
       let added = 0;
-      (data.folders || []).filter(x => x && x.id && x.name).forEach(x => { if (!folders.some(y => y.id === x.id)) folders.push(Object.assign({ id: x.id, name: x.name }, x.color ? { color: x.color } : {})); });
+      (data.folders || []).filter(x => x && x.id && x.name).forEach(x => { if (!folders.some(y => y.id === x.id)) folders.push(Object.assign({ id: x.id, name: x.name }, x.color ? { color: x.color } : {}, typeof x.parent === "string" ? { parent: x.parent } : {})); });
       (data.songs || []).filter(x => x && x.name && Array.isArray(x.items)).forEach(x => {
         if (!songs.some(y => y.id === x.id)) { songs.push({ id: x.id || newId("s"), name: x.name, items: x.items, instr: x.instr || "sax", folder: x.folder || null, libId: x.libId, icon: x.icon }); added++; }
       });
@@ -3500,7 +3702,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const id = songId || openId;
     return histSongs[id] || (histSongs[id] = { undo: [], redo: [] });
   }
-  function snap(which) { return { items: getList(which).slice(), sel: selState && selState.list === which ? selState.idx : null }; }
+  function snap(which) {
+    const st = { items: getList(which).slice(), sel: selState && selState.list === which ? selState.idx : null };
+    const sg = which === "song" ? currentSong() : null;
+    if (sg && !isPreview()) st.inst = { instr: sg.instr, sax: sg.sax }; // the song's instrument can be undone too
+    return st;
+  }
   function remember(which) {
     const h = H(which); h.undo.push(snap(which));
     if (h.undo.length > HIST_MAX) h.undo.shift();
@@ -3509,6 +3716,16 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function restore(which, st) {
     const list = getList(which);
     list.splice(0, list.length, ...st.items);
+    const sg = which === "song" && st.inst ? currentSong() : null;
+    if (sg && (sg.instr !== st.inst.instr || sg.sax !== st.inst.sax)) {
+      sg.instr = st.inst.instr; if (st.inst.sax) sg.sax = st.inst.sax; else delete sg.sax;
+      const target = instForSong(sg);
+      if (target && target !== instSel.value && INSTS[target]) {
+        instSel.value = target; syncInstUI();
+        stopPlayback(); updateLabels(); renderSeq(); updateEditbar("mel"); renderStage(stageMidi);
+      }
+      storeSongs(); openSong(sg.id, true);
+    }
     selState = null;
     rerender(which);
     if (st.sel !== null && isNote(list[st.sel])) select(which, st.sel, false);
@@ -4296,7 +4513,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (!$("view-practice").hidden) { if ($("songPractice").hidden) showPracticeHome(); return; }
     if ($("view-songs").hidden || $("songView").hidden || !openId) return;
     const cur = !isPreview() ? currentSong() : null;
-    if (cur) setSongInst(cur); // picking an instrument on a song sets the song's instrument
+    if (cur && (cur.instr !== inst().songInstr || (isSax() && cur.sax !== instSel.value))) { remember("song"); setSongInst(cur); } // picking an instrument on a song sets the song's instrument (Undo puts it back)
     openSong(openId, true);
   });
   // Set a song's own instrument to the one showing now
