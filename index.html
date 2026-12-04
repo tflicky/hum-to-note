@@ -289,7 +289,18 @@ body.v-floatpanel .editpanel.active { display: block; position: fixed; right: 16
 #songView:not(.editing) .mel-layout { grid-template-columns: minmax(0, 1fr); }
 #songView.editing .seq { box-shadow: 0 0 0 2px var(--brass) inset; }
 #songView:not(.editing) .edit-only { display: none; }
-.pr-split kbd { font: inherit; font-size: .8em; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; }
+/* Phrase mode: click between the song's notes to split or join phrases */
+#songView.phrasing .seq .ins, #songView.phrasing .editpanel { display: none !important; }
+#songView.phrasing .chip { position: relative; cursor: default; }
+#songView.phrasing .chip.ph1 { background: color-mix(in srgb, #3E7BD6 22%, var(--panel)); }
+#songView.phrasing #songPhrasesBtn { background: var(--brass); color: var(--bg); border-color: var(--brass); }
+.ph-num { position: absolute; top: -7px; left: -7px; z-index: 2; font-size: .72rem; font-weight: 800; color: var(--bg); background: var(--ink); border-radius: 999px; padding: 1px 7px; }
+.ph-gap { flex: 0 0 auto; align-self: stretch; width: 18px; margin: 0 -5px; border: none; background: none; padding: 0; cursor: pointer; position: relative; z-index: 1; }
+.ph-gap::before { content: ""; position: absolute; left: 8px; top: 20%; bottom: 20%; width: 2px; border-radius: 2px; background: var(--line); transition: opacity .12s, background-color .12s; }
+.ph-gap.cut::before { left: 6px; width: 6px; top: -4px; bottom: -4px; background: var(--danger); }
+.ph-gap.near::before { opacity: 0; }
+.ph-gap:hover::before, .ph-gap:focus-visible::before { left: 6px; width: 6px; top: -4px; bottom: -4px; background: #FACC15; opacity: 1; }
+.pr-split kbd, #songPhraseBar kbd { font: inherit; font-size: .8em; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; }
 @media (max-width: 600px) {
   .toolbar .btn { padding: 8px 11px; font-size: .9rem; }
   .wide-only { display: none; }
@@ -487,7 +498,14 @@ body.pf-open { overflow: hidden; }
 .sp-gap { width: 14px; border: none; background: none; cursor: pointer; position: relative; padding: 0; }
 .sp-gap::before { content: ""; position: absolute; left: 6px; top: 25%; bottom: 25%; width: 2px; border-radius: 1px; background: var(--line); }
 .sp-gap.bar::before { top: 6%; bottom: 6%; background: var(--muted); }
-.sp-gap:hover::before { background: var(--brass); }
+.sp-gap::before { transition: opacity .12s, background-color .12s; }
+/* Hovering a gap: a bright yellow line shows where the split goes, and the gap lines right beside it fade out */
+@media (hover: hover) {
+  .sp-gap:hover::before { background: #FACC15; width: 4px; left: 5px; top: -4px; bottom: -4px; opacity: 1; }
+  .sp-gap.cut:hover::before { left: 8px; width: 5px; background: #FACC15; }
+  .sp-gap:hover + .sp-note + .sp-gap:not(.cut)::before,
+  .sp-gap:not(.cut):has(+ .sp-note + .sp-gap:hover)::before { opacity: 0; }
+}
 .sp-gap.cut { width: 22px; }
 .sp-gap.cut::before { left: 8px; width: 5px; top: -4px; bottom: -4px; background: var(--danger); }
 .pr-history { margin-top: 18px; }
@@ -882,6 +900,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       <div class="songs-top">
         <button id="newSong" type="button" class="btn primary">＋ New song</button>
         <button id="newFolder" type="button" class="btn"><span id="newFolderIcon"></span> New folder</button>
+        <button id="importMidi" type="button" class="btn" title="Turn a .mid file into a song (or drop one on this page)">🎹 Import MIDI</button>
+        <input id="importMidiFile" type="file" accept=".mid,.midi,.kar,audio/midi,audio/x-midi" multiple hidden>
         <div id="mySearchWrap" class="my-search" hidden>
           <input id="mySearch" type="search" placeholder="🔍 Search your songs…" aria-label="Search your songs" autocomplete="off">
         </div>
@@ -962,7 +982,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
               <button id="deleteSong" type="button" class="menu-item danger">🗑 Delete song</button>
             </div></span>
         </div>
-        <div id="songSplitSlot"></div>
+        <div id="songPhraseBar" class="remix-banner" role="group" aria-label="Phrases" hidden>
+          <div class="rb-text"><strong>✂ Phrases · <span id="sphInfo"></span></strong><span>Click between two notes to split or join phrases. <kbd>P</kbd> or Esc closes, Enter saves.</span></div>
+          <div class="rb-actions"><button id="sphSave" type="button" class="btn primary">Save phrases</button><button id="sphAuto" type="button" class="btn">Auto-split</button><button id="sphCancel" type="button" class="btn">Cancel</button></div>
+        </div>
         <div id="remixBanner" class="remix-banner" role="status" hidden>
           <span class="rb-ic" aria-hidden="true">🎛</span>
           <div class="rb-text"><strong>New song: <span id="rbName"></span></strong><span>This is your own copy to change. <span id="rbOrigName"></span> stays just as it was.</span></div>
@@ -1114,7 +1137,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
           </aside>
         </div>
         <div id="prSplitEditor" class="pr-split" hidden>
-          <p class="fine" style="margin-top:0">Tap between two notes to split or join phrases. Taller marks are your bar lines and part breaks, which make good places to split. Press <kbd>P</kbd> to open or close this.</p>
+          <p class="fine" style="margin-top:0">Tap between two notes to split or join phrases. Taller marks are your bar lines and part breaks, which make good places to split.</p>
           <div id="prSplitNotes" class="sp-notes"></div>
           <p id="prSplitInfo" class="fine"></p>
           <div class="toolbar">
@@ -2592,7 +2615,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (draft && draft.id !== id) dropUntouchedDraft();
     if (libPreview && id === libPreview.id) { showLibPreview(); return; }
     libPreview = null; setPreviewMode(false);
-    if (openId !== id) { $("remixBanner").hidden = true; $("typePanel").hidden = true; if (songSplitOpen()) closeSplitEditor(); }
+    if (openId !== id) { $("remixBanner").hidden = true; $("typePanel").hidden = true; if (songSplitOpen()) closeSplitEditor("song"); }
     const sg = songs.find(x => x.id === id); if (!sg) { showSongHome(); return; }
     const target = keepInstrument ? null : instForSong(sg);
     if (target && target !== instSel.value && INSTS[target]) {
@@ -2742,6 +2765,150 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     toast("Saved " + a.download);
   });
+  // ---- Import MIDI: read a .mid file, pick its melody part, and save it as a new song ----
+  // Every note start becomes one note (the highest one sounding then); 3+ notes that spell a chord become its chord.
+  // Bar lines follow the file's time signature, and a rest of a half note or more becomes a breath mark.
+  function parseMidiFile(buf) {
+    const d = new Uint8Array(buf);
+    const str = (p, n) => String.fromCharCode(...d.subarray(p, p + n));
+    const u32 = p => ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | d[p + 3]) >>> 0;
+    if (d.length < 14 || str(0, 4) !== "MThd") throw new Error("not a MIDI file");
+    const ntrk = (d[10] << 8) | d[11], div = (d[12] << 8) | d[13];
+    const ppq = div & 0x8000 ? 480 : (div || 480); // SMPTE timing is rare; treat it as 480 per beat
+    let p = 8 + u32(4);
+    const tracks = [], timeSigs = [], markers = [];
+    const dec = bytes => { try { return new TextDecoder().decode(bytes).trim(); } catch (e) { return ""; } };
+    for (let t = 0; t < ntrk && p + 8 <= d.length; t++) {
+      const len = u32(p + 4), isTrk = str(p, 4) === "MTrk", end = Math.min(d.length, p + 8 + len);
+      let q = p + 8; p = p + 8 + len;
+      if (!isTrk) { t--; continue; }
+      const trk = { name: "", notes: [], prog: {} }, open = {};
+      let tick = 0, status = 0;
+      const vlq = () => { let n = 0, b; do { b = d[q++]; n = (n << 7) | (b & 0x7f); } while (b & 0x80 && q < end); return n; };
+      while (q < end) {
+        tick += vlq();
+        let s = d[q];
+        if (s & 0x80) { q++; if (s < 0xf0) status = s; } else s = status; // running status
+        if (s === 0xff) {
+          const type = d[q++], n = vlq(), data = d.subarray(q, q + n); q += n;
+          if (type === 0x03 && !trk.name) trk.name = dec(data);
+          else if (type === 0x58 && n >= 2) timeSigs.push({ tick, num: data[0], den: 2 ** data[1] });
+          else if (type === 0x06 && n) markers.push({ tick, text: dec(data) });
+          else if (type === 0x2f) break;
+          continue;
+        }
+        if (s === 0xf0 || s === 0xf7) { q += vlq(); continue; }
+        const hi = s & 0xf0, ch = s & 0x0f;
+        if (hi === 0xc0 || hi === 0xd0) { const v = d[q++]; if (hi === 0xc0 && trk.prog[ch] == null) trk.prog[ch] = v; continue; }
+        const a = d[q++], b = d[q++];
+        if (hi === 0x90 && b > 0) { const k = ch * 128 + a; (open[k] = open[k] || []).push(trk.notes.length); trk.notes.push({ tick, end: tick + ppq / 2, key: a, ch }); }
+        else if (hi === 0x80 || hi === 0x90) { const k = ch * 128 + a; if (open[k] && open[k].length) trk.notes[open[k].shift()].end = tick; }
+      }
+      tracks.push(trk);
+    }
+    return { ppq, tracks, timeSigs: timeSigs.sort((x, y) => x.tick - y.tick), markers: markers.sort((x, y) => x.tick - y.tick) };
+  }
+  const GM_FAMILY = ["Piano", "Bells", "Organ", "Guitar", "Bass", "Strings", "Strings", "Brass", "Sax / reed", "Flute / pipe", "Synth lead", "Synth pad", "Synth effects", "World", "Percussion", "Sound effects"];
+  function midiParts(mid) { // one part per track and channel, drums (channel 10) left out
+    const parts = [];
+    mid.tracks.forEach((trk, ti) => {
+      const byCh = {};
+      trk.notes.forEach(n => { if (n.ch !== 9) (byCh[n.ch] = byCh[n.ch] || []).push(n); });
+      const chs = Object.keys(byCh);
+      chs.forEach(c => {
+        const notes = byCh[c].sort((x, y) => x.tick - y.tick || y.key - x.key);
+        const avg = notes.reduce((s, n) => s + n.key, 0) / notes.length;
+        let label = trk.name || (trk.prog[c] != null ? GM_FAMILY[trk.prog[c] >> 3] : "Track " + (ti + 1));
+        if (chs.length > 1) label += " (channel " + (+c + 1) + ")";
+        parts.push({ label, notes, avg });
+      });
+    });
+    return parts;
+  }
+  function chordForGroup(keys, top) { // the chord the notes starting together spell, if any
+    const pcs = [...new Set(keys.map(k => k % 12))];
+    if (pcs.length < 3) return null;
+    for (const type of ["maj", "m", "7", "m7", "maj7", "dim", "aug", "sus4", "sus2"]) {
+      const iv = CHORDS[type].iv;
+      if (iv.length !== pcs.length) continue;
+      for (const root of pcs) if (iv.every(i => pcs.includes((root + i) % 12))) return root === top % 12 ? { on: true, type } : { root, type };
+    }
+    return null;
+  }
+  function midiPartToItems(mid, part) {
+    const { ppq } = mid, items = [], tol = ppq / 16;
+    const sigs = mid.timeSigs.length ? mid.timeSigs : [{ tick: 0, num: 4, den: 4 }];
+    const barAt = tick => { // index of the bar a tick falls in
+      let bar = 0, from = 0, len = ppq * 4;
+      for (const s of sigs) {
+        if (s.tick > tick) break;
+        bar += Math.floor((s.tick - from) / len); from = s.tick; len = ppq * 4 * s.num / s.den;
+      }
+      return bar + Math.floor((tick - from) / len);
+    };
+    const marks = mid.markers.filter(m => m.text).slice();
+    let lastBar = null, lastEnd = null;
+    const ns = part.notes;
+    for (let i = 0; i < ns.length;) {
+      const t0 = ns[i].tick, group = [];
+      while (i < ns.length && ns[i].tick - t0 <= tol) group.push(ns[i++]);
+      while (marks.length && marks[0].tick <= t0 + tol) { items.push("§" + marks.shift().text.slice(0, 80)); lastBar = barAt(t0); }
+      const bar = barAt(t0);
+      if (lastBar != null && bar > lastBar && items.length && !isSec(items[items.length - 1])) items.push("|");
+      else if (lastEnd != null && t0 - lastEnd >= ppq * 2 && items.length && items[items.length - 1] !== "~") items.push("~");
+      lastBar = bar;
+      const keys = group.map(n => n.key), top = Math.max(...keys);
+      const ch = chordForGroup(keys, top);
+      items.push(ch ? { m: top, ch } : top);
+      lastEnd = Math.max(...group.map(n => n.end));
+    }
+    return items;
+  }
+  async function importMidiFile(file) {
+    let mid;
+    try { mid = parseMidiFile(await file.arrayBuffer()); } catch (e) { toast("That file couldn't be read as MIDI"); return false; }
+    const parts = midiParts(mid).filter(pt => pt.notes.length);
+    if (!parts.length) { toast("No notes found in " + file.name); return false; }
+    // best guess for the melody: a part with plenty of notes that sits high
+    const score = pt => pt.notes.length * (1 + Math.max(0, pt.avg - 48) / 24);
+    let best = parts.reduce((a, b) => score(b) > score(a) ? b : a);
+    if (parts.length > 1) {
+      const list = parts.map((pt, k) => (k + 1) + ". " + pt.label + " — " + pt.notes.length + " notes" + (pt === best ? "  (looks like the melody)" : "")).join("\n");
+      const ans = prompt('"' + file.name + '" has ' + parts.length + " parts. Which one should become the song?\n\n" + list, String(parts.indexOf(best) + 1));
+      if (ans === null) return false;
+      const k = parseInt(ans, 10);
+      if (k >= 1 && k <= parts.length) best = parts[k - 1];
+    }
+    let items = midiPartToItems(mid, best);
+    const MAX = 3000, total = noteCount(items);
+    if (total > MAX) { let n = 0; items = items.filter(x => !isNote(x) || ++n <= MAX); }
+    let base = file.name.replace(/\.(mid|midi|kar)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 80) || "Imported song";
+    let name = base, n = 2;
+    while (songs.some(x => x.name === name)) name = base + " " + n++;
+    const sg = { id: newId("s"), name, items, instr: inst().songInstr, folder: curFolder || null };
+    if (isSax()) sg.sax = instSel.value;
+    songs.push(sg);
+    if (!storeSongs()) { alert("Couldn't save to this browser's storage. Use Export to keep a copy."); return false; }
+    showTab("songs"); openSong(sg.id, true);
+    toast("Imported " + Math.min(total, MAX) + " notes from " + best.label + (total > MAX ? " (the first " + MAX + ")" : ""));
+    return true;
+  }
+  const isMidiFile = f => /\.(mid|midi|kar)$/i.test(f.name) || /midi/i.test(f.type);
+  $("importMidi").addEventListener("click", () => $("importMidiFile").click());
+  $("importMidiFile").addEventListener("change", async e => {
+    for (const f of [...e.target.files]) await importMidiFile(f);
+    e.target.value = "";
+  });
+  // drop .mid files anywhere on the Songs tab
+  const fileDrag = e => !dragIds && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !$("view-songs").hidden;
+  document.addEventListener("dragover", e => { if (fileDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  document.addEventListener("drop", async e => {
+    if (!fileDrag(e)) return;
+    e.preventDefault();
+    const files = [...e.dataTransfer.files].filter(isMidiFile);
+    if (!files.length) { toast("Drop a MIDI file (.mid) to import it"); return; }
+    for (const f of files) await importMidiFile(f);
+  });
   // A song made with ＋ New song that you leave without adding notes or changing anything is removed
   let draft = null;
   function draftSnap(sg) { return JSON.stringify([sg.name, sg.items, sg.icon || null, sg.folder || null, sg.instr]); }
@@ -2821,7 +2988,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     $("editModeBtn").classList.toggle("on", songEditing); $("editModeBtn").setAttribute("aria-pressed", songEditing);
     $("editModeBtn").textContent = songEditing ? "✓ Done" : "✏️ Edit";
     if (!songEditing && selState && selState.list === "song") deselect();
-    if (!songEditing && songSplitOpen()) closeSplitEditor();
+    if (!songEditing && songSplitOpen()) closeSplitEditor("song");
     syncSheet();
     refit();
   }
@@ -3484,6 +3651,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     $("songSeq").innerHTML = sg.items.some(isNote) ? chipsHTML(sg.items) : '<div class="empty-add mel-empty"><span class="ea-ic" aria-hidden="true">🎶</span><strong>No notes yet</strong><span>Add notes any way you like:</span><div class="ea-actions"><button type="button" class="btn" data-ins="0">＋ Add a note</button><button type="button" class="btn" data-sing>🎤 Hum them</button><button type="button" class="btn" data-type>⌨️ Type notes</button></div></div>';
     updateEditbar("song");
     updateRangeNote(sg);
+    if (songSplitOpen()) decorateSongPhrases();
     refit();
     preloadSoon();
   }
@@ -4655,8 +4823,6 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   // ----- Adjusting the phrases -----
   // Opens from Practice (✂ Adjust phrases) or from the song editor (✂ Phrases or the P key)
   let splitDraft = null, spSg = null, spFrom = null; // splitDraft = note positions where a new phrase starts
-  const splitHome = document.createComment("phrase editor");
-  $("prSplitEditor").before(splitHome);
   function openSplitEditor(from) {
     from = from === "song" ? "song" : "pr";
     const sg = from === "pr" ? pr && pr.sg : !isPreview() && currentSong(); if (!sg) return;
@@ -4665,19 +4831,62 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (d && from === "song") reconcile(sg, d);
     spSg = sg; spFrom = from;
     splitDraft = new Set((d ? d.phrases : autoSplit(sg)).slice(1).map(p => p.start));
-    const ed = $("prSplitEditor");
-    if (from === "pr") { splitHome.after(ed); $("prMainWrap").hidden = true; $("prModes").hidden = true; }
-    else $("songSplitSlot").appendChild(ed);
-    ed.hidden = false;
+    if (from === "song") {
+      if (selState && selState.list === "song") deselect();
+      $("songView").classList.add("phrasing"); $("songPhraseBar").hidden = false; $("songPhrasesBtn").setAttribute("aria-pressed", "true");
+      renderSongSeq(); return;
+    }
+    $("prMainWrap").hidden = true; $("prModes").hidden = true; $("prSplitEditor").hidden = false;
     renderSplitEditor();
   }
-  function closeSplitEditor() {
+  function closeSplitEditor(from) {
+    if (from === "song" || (from == null && spFrom === "song")) {
+      if (!songSplitOpen()) return;
+      $("songView").classList.remove("phrasing"); $("songPhraseBar").hidden = true; $("songPhrasesBtn").setAttribute("aria-pressed", "false");
+      renderSongSeq(); return;
+    }
     const ed = $("prSplitEditor"); if (ed.hidden) return;
-    ed.hidden = true;
-    if (spFrom === "pr") { $("prMainWrap").hidden = false; $("prModes").hidden = false; }
-    else $("songPhrasesBtn").focus();
+    ed.hidden = true; $("prMainWrap").hidden = false; $("prModes").hidden = false;
   }
-  function songSplitOpen() { const ed = $("prSplitEditor"); return !ed.hidden && ed.parentNode === $("songSplitSlot"); }
+  function songSplitOpen() { return $("songView").classList.contains("phrasing"); }
+  const phraseSizes = n => { const cuts = [0, ...[...splitDraft].sort((x, y) => x - y), n], out = []; for (let k = 1; k < cuts.length; k++) out.push(cuts[k] - cuts[k - 1]); return out; };
+  // In the song editor the phrases are shown right on the fingering notes: a line between every two notes to click
+  function decorateSongPhrases() {
+    const sg = spSg, notes = songNotes(sg), pos = new Map(notes.map((n, k) => [n.i, k]));
+    let phrase = 0;
+    $("songSeq").querySelectorAll(".chip[data-i]").forEach(c => {
+      const k = pos.get(+c.dataset.i); if (k === undefined) return;
+      const cut = k > 0 && splitDraft.has(k);
+      if (cut) phrase++;
+      c.classList.toggle("ph1", phrase % 2 === 1);
+      if (k === 0 || cut) c.insertAdjacentHTML("afterbegin", '<b class="ph-num" aria-hidden="true">' + (phrase + 1) + '</b>');
+      if (k > 0) c.insertAdjacentHTML("beforebegin", '<button type="button" class="ph-gap' + (cut ? " cut" : "") + '" data-gap="' + k + '" title="' + (cut ? "Join these phrases" : "Split here") + '" aria-label="' + (cut ? "Remove split before note " : "Split before note ") + (k + 1) + '"></button>');
+    });
+    const sizes = phraseSizes(notes.length);
+    $("sphInfo").textContent = sizes.length + " phrase" + (sizes.length === 1 ? "" : "s") + " (" + sizes.join(", ") + " notes)";
+  }
+  // Clicks on the notes don't edit them while phrasing; only the lines between them do something
+  ["pointerdown", "mousedown", "click", "dblclick", "contextmenu", "dragstart"].forEach(t => $("songSeq").addEventListener(t, e => {
+    if (!songSplitOpen()) return;
+    e.stopPropagation();
+    if (t === "click") {
+      e.preventDefault();
+      const g = e.target.closest(".ph-gap"); if (!g) return;
+      const k = +g.dataset.gap; if (splitDraft.has(k)) splitDraft.delete(k); else splitDraft.add(k);
+      renderSongSeq();
+      const again = $("songSeq").querySelector('.ph-gap[data-gap="' + k + '"]'); if (again && e.detail === 0) again.focus();
+    }
+    if (t === "dragstart" || t === "contextmenu") e.preventDefault();
+  }, true));
+  // Hovering a line: it turns yellow and the lines right beside it fade out
+  $("songSeq").addEventListener("pointerover", e => {
+    if (!songSplitOpen()) return;
+    $("songSeq").querySelectorAll(".ph-gap.near").forEach(x => x.classList.remove("near"));
+    const g = e.target.closest(".ph-gap"); if (!g) return;
+    const all = [...$("songSeq").querySelectorAll(".ph-gap")], i = all.indexOf(g);
+    [all[i - 1], all[i + 1]].forEach(x => { if (x && !x.classList.contains("cut")) x.classList.add("near"); });
+  });
+  $("songSeq").addEventListener("pointerleave", () => $("songSeq").querySelectorAll(".ph-gap.near").forEach(x => x.classList.remove("near")));
   function renderSplitEditor() {
     const sg = spSg, notes = songNotes(sg);
     let phrase = 0, html = "";
@@ -4690,8 +4899,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       html += '<span class="sp-note ph' + (phrase % 2) + '">' + (k === 0 || splitDraft.has(k) ? '<b class="sp-num">' + (phrase + 1) + '</b>' : '') + displayLabel(sg.items[n.i]) + '</span>';
     });
     $("prSplitNotes").innerHTML = html;
-    const sizes = [], cuts = [0, ...[...splitDraft].sort((x, y) => x - y), notes.length];
-    for (let k = 1; k < cuts.length; k++) sizes.push(cuts[k] - cuts[k - 1]);
+    const sizes = phraseSizes(notes.length);
     $("prSplitInfo").textContent = sizes.length + " phrase" + (sizes.length === 1 ? "" : "s") + " · " + sizes.join(", ") + " notes";
   }
   function saveSplits() {
@@ -4702,7 +4910,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     // the same phrases for every instrument you practice this song on, each keeping its own progress
     prAll(prRec(sg)).forEach(x => applySplits(x, x === d ? fresh : JSON.parse(JSON.stringify(fresh)), notes.length));
     savePractice();
-    const from = spFrom; closeSplitEditor();
+    const from = spFrom; closeSplitEditor(from);
     if (from === "pr" && pr) { pr.key = nextStep(d) || prSteps(d)[0]; pr.streak = 0; pr.undo = null; $("prBanner").hidden = true; renderPractice(); }
     toast("Phrases saved");
   }
@@ -4797,15 +5005,27 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("prMetroToggle").addEventListener("click", () => metro.on ? stopMetro() : startMetro());
   document.querySelectorAll("[data-bpm]").forEach(b => b.addEventListener("click", () => pr && setBpm(pr.d.bpm + +b.dataset.bpm)));
   $("prEditSplits").addEventListener("click", () => openSplitEditor("pr"));
-  $("songPhrasesBtn").addEventListener("click", () => { if (songSplitOpen()) closeSplitEditor(); else openSplitEditor("song"); });
-  // P opens or closes the phrase editor while you're editing a song
+  $("songPhrasesBtn").addEventListener("click", () => { if (songSplitOpen()) closeSplitEditor("song"); else openSplitEditor("song"); });
+  $("sphSave").addEventListener("click", saveSplits);
+  $("sphCancel").addEventListener("click", () => closeSplitEditor("song"));
+  $("sphAuto").addEventListener("click", () => { splitDraft = new Set(autoSplit(spSg).slice(1).map(p => p.start)); renderSongSeq(); });
+  // P turns phrase mode on or off while you're editing a song; in phrase mode Esc closes, Enter saves,
+  // and the usual note-editing keys are off
   document.addEventListener("keydown", e => {
-    if (e.key !== "p" && e.key !== "P" || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-    if ($("view-songs").hidden || $("songView").hidden || !songEditing || isPreview()) return;
-    e.preventDefault();
-    if (songSplitOpen()) closeSplitEditor(); else openSplitEditor("song");
-  });
+    if ($("view-songs").hidden || $("songView").hidden) return;
+    const on = songSplitOpen();
+    if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!songEditing || isPreview()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (on) closeSplitEditor("song"); else openSplitEditor("song");
+      return;
+    }
+    if (!on) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSplitEditor("song"); return; }
+    if (e.key === "Enter" && !(t && t.closest && t.closest("button"))) { e.preventDefault(); e.stopImmediatePropagation(); saveSplits(); return; }
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Delete", "Backspace"].includes(e.key) || ((e.ctrlKey || e.metaKey) && /^[acxvdzy]$/i.test(e.key))) e.stopImmediatePropagation();
+  }, true);
   $("prSplitNotes").addEventListener("click", e => { const g = e.target.closest("[data-gap]"); if (!g) return; const k = +g.dataset.gap; if (splitDraft.has(k)) splitDraft.delete(k); else splitDraft.add(k); renderSplitEditor(); });
   $("prAutoSplit").addEventListener("click", () => { splitDraft = new Set(autoSplit(spSg).slice(1).map(p => p.start)); renderSplitEditor(); });
   $("prSplitSave").addEventListener("click", saveSplits);
