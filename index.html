@@ -457,6 +457,27 @@ body.pf-open { overflow: hidden; }
 .ps-name { flex: 1; }
 .ps-bpm { font-size: .78rem; color: var(--muted); }
 .pr-split { margin-bottom: 14px; }
+.phf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.phf-head strong { font-size: 1.1rem; }
+.phf-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.phf-nav strong { font-size: 1.05rem; text-align: center; }
+.phf-nav .btn { min-width: 44px; }
+.phf-nav .btn:disabled, .phf-edge .btn:disabled { opacity: .4; cursor: default; }
+.phf-notes { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 4px; padding: 12px; background: var(--bg); border-radius: 12px; }
+.phf-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; }
+.phf-group .phf-lab { flex-basis: 100%; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 0 2px 2px; }
+.phf-group.cur { background: var(--brass-soft); box-shadow: 0 0 0 2px var(--brass) inset; }
+.phf-group.cur .phf-lab { color: var(--brass); }
+.phf-group.side { opacity: .75; border: 1.5px dashed var(--line); }
+.phf-note { font: inherit; font-weight: 700; font-size: 1rem; padding: 8px 9px; border-radius: 8px; border: none; background: var(--panel); color: var(--ink); min-width: 34px; }
+.phf-group.side .phf-note { cursor: pointer; }
+@media (hover: hover) { .phf-group.side .phf-note:hover { background: #FACC15; color: #1a1a1a; } .phf-group.side .phf-note.grab { background: color-mix(in srgb, #FACC15 45%, var(--panel)); } }
+.phf-group.cur .phf-note { cursor: default; }
+.phf-more { align-self: center; color: var(--muted); font-weight: 800; padding: 0 4px; }
+.phf-edges { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 12px 0 4px; }
+.phf-edge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.phf-edge .lab { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); min-width: 3.2em; }
+.phf-edge .btn { padding: 7px 12px; font-size: .9rem; }
 .breath { align-self: flex-start; font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 1.9rem; line-height: .7; color: var(--brass); margin: 2px -1px 0; user-select: none; }
 .goal-in { width: 4.6em; margin-left: auto; font: inherit; font-size: .9rem; padding: 4px 6px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); }
 .pr-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
@@ -1112,11 +1133,11 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
 
         <p id="prBanner" class="pr-banner" role="status" hidden></p>
         <div id="prModes" class="pr-modes">
+          <button id="prPhrasesBtn" type="button" class="btn" title="Change where this phrase starts and ends">✂ Phrases</button>
           <button id="prPerfBtn" type="button" class="btn" title="Play the whole song through; flag where you stumble">🎭 Performance run</button>
           <span class="menu-wrap"><button type="button" class="btn menubtn" aria-haspopup="true" aria-expanded="false">⚙ Options ▾</button>
             <div class="menu list-menu pr-opts" hidden>
               <label class="menu-field" title="How fast the song is really played. Performance runs use it, and the tempo ladder climbs toward it">🎯 Song tempo <input type="number" id="prGoal" class="goal-in" min="30" max="240" inputmode="numeric" placeholder="BPM"></label>
-              <button id="prEditSplits" type="button" class="menu-item">✂ Adjust phrases</button>
               <label class="menu-field">🪜 Tempo ladder <select id="prLadderStep" aria-label="How much faster each ladder step is"><option value="2">+2 BPM</option><option value="3">+3 BPM</option><option value="5">+5 BPM</option><option value="8">+8 BPM</option><option value="10">+10 BPM</option></select></label>
             </div></span>
         </div>
@@ -1151,8 +1172,27 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
           </aside>
         </div>
         <div id="prSplitEditor" class="pr-split" hidden>
-          <p class="fine" style="margin-top:0">Tap between two notes to split or join phrases. Taller marks are your bar lines and part breaks, which make good places to split.</p>
-          <div id="prSplitNotes" class="sp-notes"></div>
+          <div class="phf-head">
+            <strong>✂ Phrases</strong>
+            <div id="prSplitView" class="seg" role="group" aria-label="Show"><button type="button" data-spview="focus" class="active">One phrase</button><button type="button" data-spview="all">Whole song</button></div>
+          </div>
+          <div id="prPhraseFocus">
+            <div class="phf-nav">
+              <button id="phfPrev" type="button" class="btn">◀</button>
+              <strong id="phfName"></strong>
+              <button id="phfNext" type="button" class="btn">▶</button>
+            </div>
+            <div id="phfNotes" class="phf-notes"></div>
+            <div class="phf-edges">
+              <div class="phf-edge"><span class="lab">Start</span><button id="phfStartEarlier" type="button" class="btn">← Add note before</button><button id="phfStartLater" type="button" class="btn">Drop first note →</button></div>
+              <div class="phf-edge"><span class="lab">End</span><button id="phfEndEarlier" type="button" class="btn">← Drop last note</button><button id="phfEndLater" type="button" class="btn">Add note after →</button></div>
+            </div>
+            <p class="fine">Tap a note in the phrase before or after to stretch this phrase up to it. Notes you add come out of the neighboring phrase, and notes you drop go back into it.</p>
+          </div>
+          <div id="prPhraseAll" hidden>
+            <p class="fine" style="margin-top:0">Tap between two notes to split or join phrases. Taller marks are your bar lines and part breaks, which make good places to split.</p>
+            <div id="prSplitNotes" class="sp-notes"></div>
+          </div>
           <p id="prSplitInfo" class="fine"></p>
           <div class="toolbar">
             <button id="prSplitSave" type="button" class="btn primary">Save phrases</button>
@@ -4745,7 +4785,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     }
     d.phrases.forEach((p, k) => { const cur = sigOf(notes, p.start, p.end); if (cur !== p.sig) { p.sig = cur; changed.push(k); resetFrom(d, k); } });
     if (changed.length) msgs.push((changed.length === 1 ? "Phrase " : "Phrases ") + changed.map(k => k + 1).join(", ") + (changed.length === 1 ? " has" : " have") + " changed since you last practiced, so " + (changed.length === 1 ? "it needs" : "they need") + " passing again.");
-    if (d.notes && Math.abs(N - d.notes) / d.notes > 0.3) msgs.push("This song changed a lot. Use ✂ Adjust phrases → Auto-split to start fresh.");
+    if (d.notes && Math.abs(N - d.notes) / d.notes > 0.3) msgs.push("This song changed a lot. Use ✂ Phrases → Auto-split to start fresh.");
     d.notes = N;
     return msgs;
   }
@@ -5038,7 +5078,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function stopMetro() { metro.on = false; clearInterval(metro.timer); metro.timer = null; $("prMetroToggle").textContent = "▶ Metronome"; $("prMetroToggle").classList.remove("on"); document.querySelectorAll("[data-metro-toggle]").forEach(b => { b.textContent = "▶ Metronome"; }); }
 
   // ----- Adjusting the phrases -----
-  // Opens from Practice (✂ Adjust phrases) or from the song editor (✂ Phrases or the P key)
+  // Opens from Practice (✂ Phrases) or from the song editor (✂ Phrases or the P key)
   let splitDraft = null, spSg = null, spFrom = null; // splitDraft = note positions where a new phrase starts
   function openSplitEditor(from) {
     from = from === "song" ? "song" : "pr";
@@ -5054,7 +5094,11 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       renderSongSeq(); return;
     }
     $("prMainWrap").hidden = true; $("prModes").hidden = true; $("prSplitEditor").hidden = false;
-    renderSplitEditor();
+    // start on the first phrase of the step you're practicing
+    const cuts = splitCuts(songNotes(sg).length), k0 = pr && pr.key ? Math.min(keyRange(pr.key)[0], cuts.length - 2) : 0;
+    phfStart = cuts[Math.max(0, k0)];
+    setSplitView(spView);
+    $("prSplitEditor").scrollIntoView({ block: "nearest" });
   }
   function closeSplitEditor(from) {
     if (from === "song" || (from == null && spFrom === "song")) {
@@ -5104,7 +5148,75 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     [all[i - 1], all[i + 1]].forEach(x => { if (x && !x.classList.contains("cut")) x.classList.add("near"); });
   });
   $("songSeq").addEventListener("pointerleave", () => $("songSeq").querySelectorAll(".ph-gap.near").forEach(x => x.classList.remove("near")));
+  // ---- Practice: one phrase at a time, with the phrase before and after it ----
+  // The phrase being edited is known by its first note (phfStart). Moving its start or end takes notes from,
+  // or gives notes back to, the neighboring phrase; a neighbor that runs out of notes is gone, and dropping a
+  // note at the very start or end of the song makes it a phrase of its own.
+  let spView = "focus", phfStart = 0;
+  const splitCuts = n => [0, ...[...splitDraft].filter(k => k > 0 && k < n).sort((x, y) => x - y), n];
+  function phfRange() {
+    const n = songNotes(spSg).length, cuts = splitCuts(n);
+    let c = cuts.findIndex((x, i) => i < cuts.length - 1 && x <= phfStart && phfStart < cuts[i + 1]);
+    if (c < 0) c = 0;
+    phfStart = cuts[c];
+    return { n, cuts, c, s: cuts[c], e: cuts[c + 1], count: cuts.length - 1 };
+  }
+  function phfSetStart(ns) {
+    const { s, e } = phfRange(); if (ns < 0 || ns >= e || ns === s) return;
+    [...splitDraft].forEach(k => { if (k >= Math.min(ns, s) && k < e) splitDraft.delete(k); });
+    if (ns > 0) splitDraft.add(ns);
+    phfStart = ns; renderSplitEditor();
+  }
+  function phfSetEnd(ne) {
+    const { n, s, e } = phfRange(); if (ne <= s || ne > n || ne === e) return;
+    [...splitDraft].forEach(k => { if (k > s && k <= Math.max(ne, e)) splitDraft.delete(k); });
+    if (ne < n) splitDraft.add(ne);
+    renderSplitEditor();
+  }
+  function setSplitView(v) {
+    spView = v === "all" ? "all" : "focus";
+    $("prSplitView").querySelectorAll("[data-spview]").forEach(b => { const on = b.dataset.spview === spView; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
+    $("prPhraseFocus").hidden = spView !== "focus"; $("prPhraseAll").hidden = spView !== "all";
+    renderSplitEditor();
+  }
+  function renderPhraseFocus() {
+    const sg = spSg, notes = songNotes(sg), { n, cuts, c, s, e, count } = phfRange();
+    const SIDE = 8; // how many notes of each neighbor to show
+    const note = (k, grab) => '<button type="button" class="phf-note"' + (grab ? ' data-' + grab + '="' + k + '" title="' + (grab === "from" ? "Start this phrase here" : "End this phrase here") + '"' : ' tabindex="-1"') + '>' + displayLabel(sg.items[notes[k].i]) + '</button>';
+    let html = "";
+    if (c > 0) {
+      const ps = cuts[c - 1], from = Math.max(ps, s - SIDE);
+      html += '<div class="phf-group side prev"><span class="phf-lab">◀ Phrase ' + c + ' · before</span>' + (from > ps ? '<span class="phf-more">…</span>' : '');
+      for (let k = from; k < s; k++) html += note(k, "from");
+      html += '</div>';
+    }
+    html += '<div class="phf-group cur"><span class="phf-lab">Phrase ' + (c + 1) + ' · ' + (e - s) + ' note' + (e - s === 1 ? '' : 's') + '</span>';
+    for (let k = s; k < e; k++) html += note(k, null);
+    html += '</div>';
+    if (c < count - 1) {
+      const ne = cuts[c + 2], to = Math.min(ne, e + SIDE);
+      html += '<div class="phf-group side next"><span class="phf-lab">Phrase ' + (c + 2) + ' · after ▶</span>';
+      for (let k = e; k < to; k++) html += note(k, "to");
+      html += (to < ne ? '<span class="phf-more">…</span>' : '') + '</div>';
+    }
+    $("phfNotes").innerHTML = html;
+    $("phfName").textContent = "Phrase " + (c + 1) + " of " + count;
+    $("phfPrev").disabled = c === 0; $("phfNext").disabled = c >= count - 1;
+    $("phfPrev").textContent = c > 0 ? "◀ " + c : "◀"; $("phfNext").textContent = c < count - 1 ? (c + 2) + " ▶" : "▶";
+    $("phfPrev").setAttribute("aria-label", "Previous phrase"); $("phfNext").setAttribute("aria-label", "Next phrase");
+    $("phfStartEarlier").disabled = s === 0;
+    $("phfStartLater").disabled = e - s < 2;
+    $("phfEndEarlier").disabled = e - s < 2;
+    $("phfEndLater").disabled = e >= n;
+    $("phfStartEarlier").title = c > 0 ? "Take the last note of phrase " + c : "";
+    $("phfStartLater").title = c > 0 ? "Give this note to phrase " + c : "Make the first note a phrase of its own";
+    $("phfEndEarlier").title = c < count - 1 ? "Give this note to phrase " + (c + 2) : "Make the last note a phrase of its own";
+    $("phfEndLater").title = c < count - 1 ? "Take the first note of phrase " + (c + 2) : "";
+  }
   function renderSplitEditor() {
+    const sizes0 = phraseSizes(songNotes(spSg).length);
+    $("prSplitInfo").textContent = sizes0.length + " phrase" + (sizes0.length === 1 ? "" : "s") + " · " + sizes0.join(", ") + " notes";
+    if (spView === "focus") { renderPhraseFocus(); return; }
     const sg = spSg, notes = songNotes(sg);
     let phrase = 0, html = "";
     notes.forEach((n, k) => {
@@ -5221,7 +5333,34 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("prUndo").addEventListener("click", undoTap);
   $("prMetroToggle").addEventListener("click", () => metro.on ? stopMetro() : startMetro());
   document.querySelectorAll("[data-bpm]").forEach(b => b.addEventListener("click", () => pr && setBpm(pr.d.bpm + +b.dataset.bpm)));
-  $("prEditSplits").addEventListener("click", () => openSplitEditor("pr"));
+  $("prPhrasesBtn").addEventListener("click", () => openSplitEditor("pr"));
+  $("prSplitView").addEventListener("click", e => { const b = e.target.closest("[data-spview]"); if (b) setSplitView(b.dataset.spview); });
+  $("phfPrev").addEventListener("click", () => { const { cuts, c } = phfRange(); if (c > 0) { phfStart = cuts[c - 1]; renderSplitEditor(); } });
+  $("phfNext").addEventListener("click", () => { const { cuts, c, count } = phfRange(); if (c < count - 1) { phfStart = cuts[c + 1]; renderSplitEditor(); } });
+  $("phfStartEarlier").addEventListener("click", () => { const { s } = phfRange(); phfSetStart(s - 1); });
+  $("phfStartLater").addEventListener("click", () => { const { s } = phfRange(); phfSetStart(s + 1); });
+  $("phfEndEarlier").addEventListener("click", () => { const { e } = phfRange(); phfSetEnd(e - 1); });
+  $("phfEndLater").addEventListener("click", () => { const { e } = phfRange(); phfSetEnd(e + 1); });
+  $("phfNotes").addEventListener("click", e => {
+    const b = e.target.closest(".phf-note"); if (!b) return;
+    if (b.dataset.from != null) phfSetStart(+b.dataset.from); else if (b.dataset.to != null) phfSetEnd(+b.dataset.to + 1);
+  });
+  // hovering a note in a neighbor lights up every note that would move into this phrase
+  $("phfNotes").addEventListener("pointerover", e => {
+    $("phfNotes").querySelectorAll(".grab").forEach(x => x.classList.remove("grab"));
+    const b = e.target.closest(".phf-note"); if (!b) return;
+    if (b.dataset.from != null) $("phfNotes").querySelectorAll("[data-from]").forEach(x => { if (+x.dataset.from >= +b.dataset.from) x.classList.add("grab"); });
+    else if (b.dataset.to != null) $("phfNotes").querySelectorAll("[data-to]").forEach(x => { if (+x.dataset.to <= +b.dataset.to) x.classList.add("grab"); });
+  });
+  $("phfNotes").addEventListener("pointerleave", () => $("phfNotes").querySelectorAll(".grab").forEach(x => x.classList.remove("grab")));
+  // in the practice phrase editor: Esc cancels, Enter saves, ← → move between phrases
+  document.addEventListener("keydown", e => {
+    if ($("prSplitEditor").hidden || $("view-practice").hidden) return;
+    const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (e.key === "Escape") { e.preventDefault(); closeSplitEditor(); }
+    else if (e.key === "Enter" && !(t && t.closest && t.closest("button"))) { e.preventDefault(); saveSplits(); }
+    else if (spView === "focus" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $(e.key === "ArrowLeft" ? "phfPrev" : "phfNext").click(); }
+  });
   $("songPhrasesBtn").addEventListener("click", () => { if (songSplitOpen()) closeSplitEditor("song"); else openSplitEditor("song"); });
   $("sphSave").addEventListener("click", saveSplits);
   $("sphCancel").addEventListener("click", () => closeSplitEditor("song"));
