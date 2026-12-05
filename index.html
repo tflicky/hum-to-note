@@ -463,7 +463,7 @@ body.pf-open { overflow: hidden; }
 .phf-nav strong { font-size: 1.05rem; text-align: center; }
 .phf-nav .btn { min-width: 44px; }
 .phf-nav .btn:disabled { opacity: .4; cursor: default; }
-.phf-notes { align-items: center; }
+.phf-notes { align-items: center; justify-content: center; }
 .phf-notes .chip.phf-side { opacity: .3; }
 .phf-notes .chip.phf-side:hover, .phf-notes .chip.phf-side.grab { opacity: .75; box-shadow: 0 0 0 2px #FACC15; }
 .phf-notes .sec-title.phf-side { opacity: .55; }
@@ -4382,6 +4382,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function listenSeq() {
     const pr = $("prNotes");
     if (!$("view-practice").hidden && pr.offsetParent !== null && pr.querySelector(".chip[data-play]")) return pr;
+    const phf = $("phfNotes"); // the practice phrase editor
+    if (!$("view-practice").hidden && phf.offsetParent !== null && phf.querySelector(".chip[data-play]")) return phf;
     if (context() === "song" && songLocked()) return $("songSeq");
     if (context() === "mel" && melody.some(isNote)) return $("seq");
     return null;
@@ -5193,7 +5195,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   }
   function renderPhraseFocus() {
     const sg = spSg, notes = songNotes(sg), { n, cuts, c, s, e, count } = phfRange();
-    const SIDE = 8; // how many notes of each neighbor to show
+    const SIDE = 1; // just the neighbor's note right next to this phrase
     // the same fingering notes as in practice; the neighbors' notes are faded
     const chip = (k, grab) => {
       const m = sg.items[notes[k].i], h = fingHTML(m, false);
@@ -5373,13 +5375,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     else if (b.dataset.to != null) $("phfNotes").querySelectorAll("[data-to]").forEach(x => { if (+x.dataset.to <= +b.dataset.to) x.classList.add("grab"); });
   });
   $("phfNotes").addEventListener("pointerleave", () => $("phfNotes").querySelectorAll(".grab").forEach(x => x.classList.remove("grab")));
-  // in the practice phrase editor: Esc cancels, Enter saves, ← → move between phrases
+  // in the practice phrase editor: Esc cancels, Enter saves (← → step through the notes, as in practice)
   document.addEventListener("keydown", e => {
-    if ($("prSplitEditor").hidden || $("view-practice").hidden) return;
+    if ($("prSplitEditor").hidden || $("view-practice").hidden || e.defaultPrevented) return; // Esc first clears the arrow-key spot
     const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     if (e.key === "Escape") { e.preventDefault(); closeSplitEditor(); }
     else if (e.key === "Enter" && !(t && t.closest && t.closest("button"))) { e.preventDefault(); saveSplits(); }
-    else if (spView === "focus" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $(e.key === "ArrowLeft" ? "phfPrev" : "phfNext").click(); }
   });
   $("songPhrasesBtn").addEventListener("click", () => { if (songSplitOpen()) closeSplitEditor("song"); else openSplitEditor("song"); });
   $("sphSave").addEventListener("click", saveSplits);
