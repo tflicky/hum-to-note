@@ -125,9 +125,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .chip.listen-at { outline: 3px solid var(--brass); outline-offset: 1px; }
 .seq .bar { width: 2px; align-self: stretch; background: var(--line); border-radius: 1px; margin: 0 2px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); margin: 10px 0 0; }
-.legend .recsys { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.legend .recsys .seg button { font-size: .78rem; padding: 3px 9px; }
-.legend .recsys-tip { font-size: .72rem; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 
 /* Fingering diagram */
@@ -872,6 +869,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         <option value="piano">Piano</option>
         <option value="guitar">Guitar</option>
         <option value="recorder">Recorder</option>
+        <option value="recorderg">German recorder</option>
         <option value="ocarina">Ocarina</option>
         <option value="ukulele">Ukulele</option>
         <option value="bass">Bass guitar</option>
@@ -1334,6 +1332,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       + '<ellipse cx="9.6" cy="22.4" rx="3.6" ry="2.6" transform="rotate(-20 9.6 22.4)" fill="#8A5BD6"/><ellipse cx="22" cy="19.4" rx="3.6" ry="2.6" transform="rotate(-20 22 19.4)" fill="#8A5BD6"/>'
   };
   ICON_ART.tenor = ICON_ART.alto = ICON_ART.sax;
+  ICON_ART.recorderg = ICON_ART.recorder;
   const instIcon = id => '<svg class="ii" viewBox="0 0 32 32" aria-hidden="true">' + (ICON_ART[id] || ICON_ART.other) + '</svg>';
   const folderIcon = hex => {
     const c = hex || "#E9B949";
@@ -1366,6 +1365,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     guitar: { shift: 0,  kind: "guitar", name: "guitar",    lo: 40, hi: 84, songInstr: "guitar" },
     // soprano recorder and 12-hole alto C ocarina both sound an octave above their written notes
     recorder: { shift: -12, kind: "recorder", name: "recorder", lo: 60, hi: 84, songInstr: "recorder" },
+    // German-system recorder (a "G" under the thumb hole): same notes, a few different fingerings
+    recorderg: { shift: -12, kind: "recorder", name: "German recorder", lo: 60, hi: 84, songInstr: "recorderg", german: true },
     ocarina:  { shift: -12, kind: "ocarina",  name: "ocarina",  lo: 57, hi: 77, songInstr: "ocarina" },
     ukulele:  { shift: 0,  kind: "ukulele",  name: "ukulele",     lo: 60, hi: 81, songInstr: "ukulele" },
     bass:     { shift: 0,  kind: "bass",     name: "bass guitar", lo: 28, hi: 67, songInstr: "bass" },
@@ -1544,15 +1545,13 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     65: "11111000", 66: "11110111", 68: "111011h0",
     77: "h1111000", 78: "h1110101", 80: "h1110111", 82: "h1101110"
   };
-  let recSys = "baroque";
-  try { if (localStorage.getItem("htn-recsys") === "german") recSys = "german"; } catch (e) {}
   function holeSVG(cx, cy, r, st) {
     if (st === "1") return '<circle class="k on" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
     if (st === "h") return '<circle class="k" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/><path class="khalf" d="M' + (cx - r) + ' ' + cy + ' A' + r + ' ' + r + ' 0 0 0 ' + (cx + r) + ' ' + cy + ' Z"/>';
     return '<circle class="k" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
   }
   function recorderHTML(w, big) {
-    const f = (recSys === "german" && REC_GERMAN[w]) || REC[w];
+    const f = (inst().german && REC_GERMAN[w]) || REC[w];
     if (!f) return '<div class="fing"><span class="x">Outside recorder range</span></div>';
     const sc = big ? 1.5 : 1;
     let o = '<svg width="' + 46 * sc + '" height="' + 150 * sc + '" viewBox="0 0 46 150" aria-hidden="true">';
@@ -2811,7 +2810,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     toast(await copyText(songAsText(sg)) ? "Copied " + n + " notes as text. Paste them anywhere" : "Couldn't copy. Your browser blocked it");
   });
   // ---- Export as MIDI: one track, a quarter note per note at the app's playback speed, chords included ----
-  const GM_PROGRAM = { piano: 0, guitar: 25, ukulele: 24, bass: 33, violin: 40, cello: 42, trumpet: 56, clarinet: 71, flute: 73, recorder: 74, ocarina: 79, tenor: 66, alto: 65 };
+  const GM_PROGRAM = { piano: 0, guitar: 25, ukulele: 24, bass: 33, violin: 40, cello: 42, trumpet: 56, clarinet: 71, flute: 73, recorder: 74, recorderg: 74, ocarina: 79, tenor: 66, alto: 65 };
   function songToMidi(sg) {
     const PPQ = 480, BPM = 110, NOTE = Math.round(PPQ * 0.9), REST = PPQ - NOTE;
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
@@ -4479,7 +4478,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     flute: '<span><i style="background:var(--ink)"></i>Press</span><span><i style="border:1.5px solid var(--ink)"></i>Leave up</span><span>T = left thumb key · top 3 left hand · bottom 3 right hand · gold = also press (pinky or foot key) · tap a note to see every key</span>',
     clarinet: '<span><i style="background:var(--ink)"></i>Cover / press</span><span><i style="border:1.5px solid var(--ink)"></i>Leave open</span><span>R = register key · T = thumb hole · top 3 left hand · bottom 3 right hand · extra keys listed underneath</span>',
     trumpet: '<span><i style="background:var(--brass);border-radius:3px"></i>Press valve</span><span>Valve 1 is nearest your face. Notes with the same valves are changed with your lips and air.</span>',
-    recorder: '<span><i style="background:var(--ink)"></i>Cover</span><span><i style="border:1.5px solid var(--ink)"></i>Open</span><span><i style="background:linear-gradient(var(--panel) 50%, var(--ink) 50%);border:1.5px solid var(--ink)"></i>Half / pinch</span><span>T = thumb hole on the back · top 3 left hand · bottom 4 right hand</span>',
+    recorder: '<span><i style="background:var(--ink)"></i>Cover</span><span><i style="border:1.5px solid var(--ink)"></i>Open</span><span><i style="background:linear-gradient(var(--panel) 50%, var(--ink) 50%);border:1.5px solid var(--ink)"></i>Half / pinch</span><span>T = thumb hole on the back · top 3 left hand · bottom 4 right hand · Baroque or German fingering: pick it on the Recorder tile (check the letter under the thumb hole)</span>',
     ocarina: '<span><i style="background:var(--ink)"></i>Cover</span><span><i style="border:1.5px solid var(--ink)"></i>Open</span><span><i style="background:linear-gradient(var(--panel) 50%, var(--ink) 50%);border:1.5px solid var(--ink)"></i>Half-cover</span><span>12-hole alto C ocarina · small holes are subholes · left hand on the left</span>',
     sax: '<span><i style="background:var(--ink)"></i>Press</span><span><i style="border:1.5px solid var(--ink)"></i>Leave up</span><span><i style="background:var(--brass)"></i>Also press</span><span>Top 3 left hand · bottom 3 right hand · palm keys show on the left, side keys on the right · tap a note to see the whole horn</span>',
     piano: '<span>Each color is one octave:</span><span><i style="background:#2563EB;border-radius:2px"></i>C3 (low)</span><span><i style="background:#059669;border-radius:2px"></i>C4 (middle C)</span><span><i style="background:#7C3AED;border-radius:2px"></i>C5 (high)</span><span>White dot = key to play · faded keys = chord notes</span>',
@@ -4489,7 +4488,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     SRC_IDS.forEach(syncSrcBtn);
     const r = inst(), name = r.name, cap = name.charAt(0).toUpperCase() + name.slice(1);
     document.querySelectorAll(".badge").forEach(b => b.innerHTML = instIcon(r.kind) + " " + cap + " notes · tap one to hear or edit it");
-    document.querySelectorAll(".legend").forEach(l => { l.innerHTML = LEGENDS[r.kind] + (r.kind === "recorder" ? recSysHTML() : ""); l.hidden = false; });
+    document.querySelectorAll(".legend").forEach(l => { l.innerHTML = LEGENDS[r.kind]; l.hidden = false; });
     document.querySelectorAll(".explain").forEach(p => {
       const ss = srcShift(p.dataset.for), cur = shiftNow();
       const same = (((ss - cur) % 12) + 12) % 12 === 0;
@@ -4499,19 +4498,6 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         : "Your notes will be converted for " + name + ": a C in that music becomes " + c + ".";
     });
   }
-
-  // Recorder fingering system: Baroque (a "B" under the thumb hole) or German (a "G")
-  function recSysHTML() {
-    return '<span class="recsys">Fingering: <span class="seg" role="group" aria-label="Recorder fingering system">'
-      + [["baroque", "Baroque (B)"], ["german", "German (G)"]].map(([v, t]) => '<button type="button" data-recsys="' + v + '"' + (recSys === v ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"') + '>' + t + '</button>').join("")
-      + '</span> <span class="recsys-tip">Check the letter under the thumb hole</span></span>';
-  }
-  document.addEventListener("click", e => {
-    const b = e.target.closest("[data-recsys]"); if (!b || b.dataset.recsys === recSys) return;
-    recSys = b.dataset.recsys; save("htn-recsys", recSys);
-    updateLabels(); renderSeq(); updateEditbar("mel"); renderStage(stageMidi);
-    if (!$("view-songs").hidden && !$("songView").hidden && currentSong()) { renderSongSeq(); updateEditbar("song"); }
-  });
 
   // ---------- Settings & startup ----------
   function applySens(v) { gate = 0.003 * Math.pow(1.3, 10 - v); }
@@ -4525,12 +4511,20 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   // ---------- Instrument grid ----------
   const GROUPS = [["Keyboard & strings", ["piano", "guitar", "bass", "ukulele", "violin", "cello"]],
                   ["Woodwinds & brass", ["sax", "flute", "clarinet", "recorder", "ocarina", "trumpet"]]];
+  // Instruments with versions picked on one tile: [instrument key, tile label, full name]
+  const VARIANTS = {
+    sax: [["tenor", "Tenor", "Tenor sax"], ["alto", "Alto", "Alto sax"]],
+    recorder: [["recorder", "Baroque", "Recorder (Baroque)"], ["recorderg", "German", "Recorder (German)"]]
+  };
+  const famOf = key => Object.keys(VARIANTS).find(f => VARIANTS[f].some(v => v[0] === key)) || key;
+  const variantName = key => { const f = famOf(key), v = VARIANTS[f] && VARIANTS[f].find(x => x[0] === key); return v ? v[2] : null; };
+  const lastVariant = { sax: "tenor", recorder: "recorder" }; // the version a tile picks when you tap the tile itself
   const famLabel = fam => { const o = [...$("instFamily").options].find(x => x.value === fam); const t = o ? o.textContent.trim() : fam; const i = t.indexOf(" "); return { e: instIcon(fam), n: t.slice(i + 1) }; };
   function buildGrid() {
-    const v = instSel.value, sax = v === "tenor" || v === "alto", fam = sax ? "sax" : v;
+    const v = instSel.value, fam = famOf(v);
     $("instGrid").innerHTML = GROUPS.map(([title, fams]) => '<h3>' + title + '</h3><div class="itiles">' + fams.map(f => {
-      const L = famLabel(f);
-      const extra = f === "sax" ? '<span class="saxpick"><span data-sax="tenor" class="' + ((sax ? v : ($("saxType").value || "tenor")) === "tenor" ? "on" : "") + '">Tenor</span><span data-sax="alto" class="' + ((sax ? v : $("saxType").value) === "alto" ? "on" : "") + '">Alto</span></span>' : "";
+      const L = famLabel(f), cur = f === fam ? v : lastVariant[f];
+      const extra = VARIANTS[f] ? '<span class="saxpick">' + VARIANTS[f].map(([k, t]) => '<span data-variant="' + k + '" class="' + (k === cur ? "on" : "") + '">' + t + '</span>').join("") + '</span>' : "";
       return '<button type="button" class="itile' + (f === fam ? " active" : "") + '" data-fam="' + f + '"><span class="ie">' + L.e + '</span><span class="in">' + L.n + '</span>' + extra + '</button>';
     }).join("") + '</div>').join("");
   }
@@ -4542,8 +4536,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("instGrid").addEventListener("click", e => {
     e.stopPropagation();
     const t = e.target.closest(".itile"); if (!t) return;
-    const sx = e.target.closest("[data-sax]");
-    if (t.dataset.fam === "sax" && sx) $("saxType").value = sx.dataset.sax;
+    const vr = e.target.closest("[data-variant]");
+    if (vr && VARIANTS[t.dataset.fam]) lastVariant[t.dataset.fam] = vr.dataset.variant;
     $("instFamily").value = t.dataset.fam;
     pickInstrument();
     openGrid(false); $("instBtn").focus();
@@ -4551,23 +4545,24 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   document.addEventListener("click", e => { if (!$("instGrid").hidden && !e.target.closest(".instpick")) openGrid(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("instGrid").hidden) { openGrid(false); $("instBtn").focus(); } });
   function syncInstUI() {
-    const v = instSel.value, sax = v === "tenor" || v === "alto";
-    $("instFamily").value = sax ? "sax" : v;
-    $("saxType").hidden = true; // Tenor/Alto is chosen on the Saxophone tile in the grid
-    if (sax) $("saxType").value = v;
-    const L = famLabel(sax ? "sax" : v);
+    const v = instSel.value, fam = famOf(v);
+    $("instFamily").value = fam;
+    $("saxType").hidden = true; // Tenor/Alto (and Baroque/German recorder) are chosen on the tile in the grid
+    if (fam === "sax") $("saxType").value = v;
+    if (VARIANTS[fam]) lastVariant[fam] = v;
+    const L = famLabel(fam);
     $("instBtnEmo").innerHTML = L.e;
-    $("instBtnName").textContent = sax ? (v === "tenor" ? "Tenor sax" : "Alto sax") : L.n;
+    $("instBtnName").textContent = variantName(v) || L.n;
     if (!$("instGrid").hidden) buildGrid();
   }
   function pickInstrument() {
     const fam = $("instFamily").value;
-    const v = fam === "sax" ? ($("saxType").value || "tenor") : fam;
+    const v = VARIANTS[fam] ? lastVariant[fam] : fam;
     if (v === instSel.value) { syncInstUI(); return; }
     instSel.value = v; instSel.dispatchEvent(new Event("change"));
   }
   $("instFamily").addEventListener("change", pickInstrument);
-  $("saxType").addEventListener("change", pickInstrument);
+  $("saxType").addEventListener("change", () => { lastVariant.sax = $("saxType").value || "tenor"; pickInstrument(); });
   instSel.addEventListener("change", () => {
     syncInstUI();
     // the header picker is the Hum instrument; an open song and practice have their own
@@ -4690,6 +4685,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   try {
     let iv = localStorage.getItem("htn-inst");
     iv = ({ "14": "tenor", "9": "alto", "0": "piano" })[iv] || iv;
+    if (localStorage.getItem("htn-recsys") === "german" && iv === "recorder") iv = "recorderg"; // the old Baroque/German legend switch
+    localStorage.removeItem("htn-recsys");
     if (iv !== null && [...instSel.options].some(o => o.value === iv)) instSel.value = iv;
     const sv = localStorage.getItem("htn-sens"); if (sv) $("sens").value = sv;
 
@@ -4841,7 +4838,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     return d;
   }
   const prPct = d => { const keys = prSteps(d); return keys.length ? Math.round(keys.filter(k => passed(d, k)).length / keys.length * 100) : 0; };
-  function instLabel(key) { const sax = key === "tenor" || key === "alto", L = famLabel(sax ? "sax" : key); return { e: L.e, n: sax ? (key === "tenor" ? "Tenor sax" : "Alto sax") : L.n }; }
+  function instLabel(key) { const L = famLabel(famOf(key)); return { e: L.e, n: variantName(key) || L.n }; }
 
   // ----- Practice screen -----
   let pr = null; // { sg, d, key, streak, streakBpm, undo }
