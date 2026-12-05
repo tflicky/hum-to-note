@@ -4934,6 +4934,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       + (flagNext ? '<button type="button" class="btn pr-next" data-step="' + flagNext + '">⚑ Practice ' + stepName(d, flagNext) + '</button>'
         : nxt && nxt !== key ? '<button type="button" class="btn primary pr-next" data-step="' + nxt + '" title="Enter">Next: ' + stepLabel(d, nxt) + ' →</button>' : '');
     $("prUndo").hidden = !pr.undo;
+    $("prClean").firstChild.textContent = pr.goNext ? "Next step →" : "✓ Clean";
+    $("prClean").title = pr.goNext ? "Space bar: go to the next step" : "Space bar";
     fitPracticeNotes(); // last, once the streak line and buttons have their final size
     renderFull();
   }
@@ -5020,7 +5022,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function tapResult(clean) {
     if (!pr) return;
     const { d, key } = pr, now = Date.now();
-    pr.undo = snapshot();
+    pr.undo = snapshot(); pr.goNext = false;
     if (markPracticedToday()) { const c = streakInfo().cur; setTimeout(() => toast(c > 1 ? "🔥 " + c + "-day streak! Keep it up" : "🔥 Streak started: day 1"), 1200); }
     if (!clean) { pr.streak = 0; d.history.push({ t: now, s: key, r: "m", b: d.bpm }); }
     else {
@@ -5032,7 +5034,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         const review = isDue(d, key), inside = review ? prSteps(d).filter(k => k !== key && within(k, key) && isDue(d, k)) : [];
         st.passed = true; st.passes++; st.bestBpm = Math.max(st.bestBpm || 0, d.bpm); st.last = now;
         d.history.push({ t: now, s: key, r: "p", b: d.bpm });
-        pr.streak = 0;
+        pr.streak = 0; pr.goNext = true; // the next Space moves on to the next step
         const opened = prSteps(d).filter(k => unlocked(d, k) && !wasOpen.includes(k));
         if (review) {
           inside.forEach(k => { d.steps[k].last = now; d.steps[k].passes++; });
@@ -5053,16 +5055,18 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (u.step) d.steps[u.key] = u.step; else delete d.steps[u.key];
     if (u.flags) d.flags = u.flags;
     if (u.steps) d.steps = u.steps; if ("rv" in u) d.rv = u.rv;
-    d.history.length = u.hist; pr.undo = null;
+    d.history.length = u.hist; pr.undo = null; pr.goNext = false;
     savePractice(); renderPractice(); toast("Undone");
   }
   function pickStep(key) {
     if (!pr || !(unlocked(pr.d, key) || passed(pr.d, key))) return;
     if (key !== pr.key) { pr.key = key; pr.streak = 0; pr.undo = null; }
+    pr.goNext = false;
     renderPractice();
   }
   function setBpm(v) {
     if (!pr) return;
+    pr.goNext = false; // a new tempo means more clean runs, not moving on
     v = Math.max(30, Math.min(240, Math.round(v)));
     if (v === pr.d.bpm) return;
     pr.d.bpm = v; savePractice(); $("prBpm").textContent = v;
@@ -5326,22 +5330,28 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   });
   $("prStepList").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) pickStep(b.dataset.step); });
   $("prStreak").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) pickStep(b.dataset.step); });
-  $("prClean").addEventListener("click", () => tapResult(true));
-  // Keyboard: Space = clean run, B or Backspace = mistake, Enter = next step (while a practice step is on screen)
+  $("prClean").addEventListener("click", () => { if (pr && pr.goNext && goNextStep()) return; tapResult(true); });
+  // The suggested Next button if it's showing, otherwise the next open step in the list; false if there is none
+  function goNextStep() {
+    const nb = document.querySelector("#prStreak .pr-next"); if (nb) { nb.click(); return true; }
+    const keys = prSteps(pr.d), at = keys.indexOf(pr.key), nk = keys.slice(at + 1).find(k => unlocked(pr.d, k) || passed(pr.d, k));
+    if (nk) { pickStep(nk); return true; }
+    return false;
+  }
+  // Keyboard: Space = clean run (or, right after passing, the next step), B or Backspace = mistake, Enter = next step
   function practiceKeysOn() { return !$("view-practice").hidden && !$("songPractice").hidden && !$("prMainWrap").hidden && !!pr; }
   document.addEventListener("keydown", e => {
     if (!practiceKeysOn() || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
     if (e.key === "Enter") { // the suggested Next button if it's showing, otherwise the next open step in the list
       e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
-      const nb = document.querySelector("#prStreak .pr-next"); if (nb) { nb.click(); return; }
-      const keys = prSteps(pr.d), at = keys.indexOf(pr.key), nk = keys.slice(at + 1).find(k => unlocked(pr.d, k) || passed(pr.d, k));
-      if (nk) pickStep(nk); else toast("No next step yet: pass this one to unlock more");
+      if (!goNextStep()) toast("No next step yet: pass this one to unlock more");
       return;
     }
     const clean = e.key === " " || e.code === "Space", mistake = e.key === "Backspace" || e.key === "b" || e.key === "B";
     if (!clean && !mistake) return;
     e.preventDefault(); e.stopImmediatePropagation(); // and don't also "press" whichever button has focus
     if (e.repeat) return;
+    if (clean && pr.goNext) { if (goNextStep()) return; pr.goNext = false; } // just passed: Space moves on
     const b = $(clean ? "prClean" : "prMistake"); b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 120);
     tapResult(clean);
   }, true);
@@ -5507,7 +5517,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     }
     if (!pr.items) return;
     const { d, key } = pr, st = d.steps[key] || {};
-    $("pfMistakeTxt").textContent = "✗ Mistake"; $("pfCleanTxt").textContent = "✓ Clean";
+    $("pfMistakeTxt").textContent = "✗ Mistake"; $("pfCleanTxt").textContent = pr.goNext ? "Next step →" : "✓ Clean";
     // what's next: a button once this step is passed, otherwise a heads-up
     const nb = document.querySelector("#prStreak .pr-next"), up = nextStep(d);
     $("pfUpNext").innerHTML = nb ? '<button type="button" class="btn primary" data-pfnext>' + esc(nb.textContent) + '<kbd class="pf-key">Enter</kbd></button>'
@@ -5541,7 +5551,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("prFullBtn").addEventListener("click", openFull);
   $("pfExit").addEventListener("click", closeFull);
   const perfFull = () => !!(pr && pr.perf && !$("prPerf").hidden);
-  $("pfClean").addEventListener("click", () => { if (perfFull()) $("perfNext").click(); else tapResult(true); });
+  $("pfClean").addEventListener("click", () => { if (perfFull()) $("perfNext").click(); else if (pr && pr.goNext && goNextStep()) return; else tapResult(true); });
   $("pfMistake").addEventListener("click", () => { if (perfFull()) $("perfStumble").click(); else tapResult(false); });
   $("pfUpNext").addEventListener("click", e => { if (e.target.closest("[data-pfnext]")) { const nb = document.querySelector("#prStreak .pr-next"); if (nb) nb.click(); } });
   $("prFullNotes").addEventListener("click", e => { const t = e.target.closest(".sec-title[data-phrase]"); if (t && perfFull()) { pr.perf.k = +t.dataset.phrase; renderPerf(); } });
