@@ -462,22 +462,17 @@ body.pf-open { overflow: hidden; }
 .phf-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .phf-nav strong { font-size: 1.05rem; text-align: center; }
 .phf-nav .btn { min-width: 44px; }
-.phf-nav .btn:disabled, .phf-edge .btn:disabled { opacity: .4; cursor: default; }
-.phf-notes { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 4px; padding: 12px; background: var(--bg); border-radius: 12px; }
-.phf-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; }
-.phf-group .phf-lab { flex-basis: 100%; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 0 2px 2px; }
-.phf-group.cur { background: var(--brass-soft); box-shadow: 0 0 0 2px var(--brass) inset; }
-.phf-group.cur .phf-lab { color: var(--brass); }
-.phf-group.side { opacity: .75; border: 1.5px dashed var(--line); }
-.phf-note { font: inherit; font-weight: 700; font-size: 1rem; padding: 8px 9px; border-radius: 8px; border: none; background: var(--panel); color: var(--ink); min-width: 34px; }
-.phf-group.side .phf-note { cursor: pointer; }
-@media (hover: hover) { .phf-group.side .phf-note:hover { background: #FACC15; color: #1a1a1a; } .phf-group.side .phf-note.grab { background: color-mix(in srgb, #FACC15 45%, var(--panel)); } }
-.phf-group.cur .phf-note { cursor: default; }
-.phf-more { align-self: center; color: var(--muted); font-weight: 800; padding: 0 4px; }
-.phf-edges { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 12px 0 4px; }
-.phf-edge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.phf-edge .lab { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); min-width: 3.2em; }
-.phf-edge .btn { padding: 7px 12px; font-size: .9rem; }
+.phf-nav .btn:disabled { opacity: .4; cursor: default; }
+.phf-notes { align-items: center; }
+.phf-notes .chip.phf-side { opacity: .3; }
+.phf-notes .chip.phf-side:hover, .phf-notes .chip.phf-side.grab { opacity: .75; box-shadow: 0 0 0 2px #FACC15; }
+.phf-notes .sec-title.phf-side { opacity: .55; }
+.phf-notes .sec-title.cur { background: var(--brass); color: #1a1a1a; }
+.phf-more { align-self: center; color: var(--muted); font-weight: 800; padding: 0 2px; opacity: .6; }
+.phf-edge-ctl { display: flex; flex-direction: column; gap: 6px; align-self: center; padding: 0 2px; }
+.phf-edge-ctl button { font: inherit; font-size: 1.25rem; font-weight: 800; line-height: 1; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--brass); background: var(--panel); color: var(--ink); cursor: pointer; }
+.phf-edge-ctl button:hover:not(:disabled) { background: var(--brass); color: #1a1a1a; }
+.phf-edge-ctl button:disabled { opacity: .3; cursor: default; }
 .breath { align-self: flex-start; font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 1.9rem; line-height: .7; color: var(--brass); margin: 2px -1px 0; user-select: none; }
 .goal-in { width: 4.6em; margin-left: auto; font: inherit; font-size: .9rem; padding: 4px 6px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); }
 .pr-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
@@ -1183,12 +1178,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
               <strong id="phfName"></strong>
               <button id="phfNext" type="button" class="btn">▶</button>
             </div>
-            <div id="phfNotes" class="phf-notes"></div>
-            <div class="phf-edges">
-              <div class="phf-edge"><span class="lab">Start</span><button id="phfStartEarlier" type="button" class="btn">← Add note before</button><button id="phfStartLater" type="button" class="btn">Drop first note →</button></div>
-              <div class="phf-edge"><span class="lab">End</span><button id="phfEndEarlier" type="button" class="btn">← Drop last note</button><button id="phfEndLater" type="button" class="btn">Add note after →</button></div>
-            </div>
-            <p class="fine">Tap a note in the phrase before or after to stretch this phrase up to it. Notes you add come out of the neighboring phrase, and notes you drop go back into it.</p>
+            <div id="phfNotes" class="seq pr-notes phf-notes"></div>
+            <p class="fine">Use <b>+</b> and <b>−</b> at either end of the phrase to take a note from the phrase beside it or give one back. The faded notes belong to the phrases before and after; tap one to stretch this phrase up to it.</p>
           </div>
           <div id="prPhraseAll" hidden>
             <p class="fine" style="margin-top:0">Tap between two notes to split or join phrases. Taller marks are your bar lines and part breaks, which make good places to split.</p>
@@ -5203,36 +5194,39 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function renderPhraseFocus() {
     const sg = spSg, notes = songNotes(sg), { n, cuts, c, s, e, count } = phfRange();
     const SIDE = 8; // how many notes of each neighbor to show
-    const note = (k, grab) => '<button type="button" class="phf-note"' + (grab ? ' data-' + grab + '="' + k + '" title="' + (grab === "from" ? "Start this phrase here" : "End this phrase here") + '"' : ' tabindex="-1"') + '>' + displayLabel(sg.items[notes[k].i]) + '</button>';
+    // the same fingering notes as in practice; the neighbors' notes are faded
+    const chip = (k, grab) => {
+      const m = sg.items[notes[k].i], h = fingHTML(m, false);
+      return '<button type="button" class="chip' + (h.out ? ' out-range' : '') + (grab ? ' phf-side" data-' + grab + '="' + k + '" title="' + (grab === "from" ? "Start this phrase here" : "End this phrase here") : '') + '" data-play="' + soundingMidi(m) + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (grab ? (grab === "from" ? ", in the phrase before: start this phrase here" : ", in the phrase after: end this phrase here") : "") + '">' + h.label + h.html + '</button>';
+    };
+    const edge = (side, add, drop, addTip, dropTip) => '<div class="phf-edge-ctl ' + side + '">'
+      + '<button type="button" data-edge="' + side + '-add"' + (add ? '' : ' disabled') + ' title="' + addTip + '" aria-label="' + addTip + '">+</button>'
+      + '<button type="button" data-edge="' + side + '-drop"' + (drop ? '' : ' disabled') + ' title="' + dropTip + '" aria-label="' + dropTip + '">−</button></div>';
     let html = "";
     if (c > 0) {
       const ps = cuts[c - 1], from = Math.max(ps, s - SIDE);
-      html += '<div class="phf-group side prev"><span class="phf-lab">◀ Phrase ' + c + ' · before</span>' + (from > ps ? '<span class="phf-more">…</span>' : '');
-      for (let k = from; k < s; k++) html += note(k, "from");
-      html += '</div>';
+      html += '<div class="sec-title phf-side">Phrase ' + c + '</div>' + (from > ps ? '<span class="phf-more">…</span>' : '');
+      for (let k = from; k < s; k++) html += chip(k, "from");
     }
-    html += '<div class="phf-group cur"><span class="phf-lab">Phrase ' + (c + 1) + ' · ' + (e - s) + ' note' + (e - s === 1 ? '' : 's') + '</span>';
-    for (let k = s; k < e; k++) html += note(k, null);
-    html += '</div>';
+    html += edge("start", s > 0, e - s > 1,
+      c > 0 ? "Add a note to the start (from phrase " + c + ")" : "Add a note to the start",
+      c > 0 ? "Give the first note to phrase " + c : "Make the first note a phrase of its own");
+    html += '<div class="sec-title cur">Phrase ' + (c + 1) + ' · ' + (e - s) + ' note' + (e - s === 1 ? '' : 's') + '</div>';
+    for (let k = s; k < e; k++) html += chip(k, null);
+    html += edge("end", e < n, e - s > 1,
+      c < count - 1 ? "Add a note to the end (from phrase " + (c + 2) + ")" : "Add a note to the end",
+      c < count - 1 ? "Give the last note to phrase " + (c + 2) : "Make the last note a phrase of its own");
     if (c < count - 1) {
       const ne = cuts[c + 2], to = Math.min(ne, e + SIDE);
-      html += '<div class="phf-group side next"><span class="phf-lab">Phrase ' + (c + 2) + ' · after ▶</span>';
-      for (let k = e; k < to; k++) html += note(k, "to");
-      html += (to < ne ? '<span class="phf-more">…</span>' : '') + '</div>';
+      html += '<div class="sec-title phf-side">Phrase ' + (c + 2) + '</div>';
+      for (let k = e; k < to; k++) html += chip(k, "to");
+      if (to < ne) html += '<span class="phf-more">…</span>';
     }
     $("phfNotes").innerHTML = html;
     $("phfName").textContent = "Phrase " + (c + 1) + " of " + count;
     $("phfPrev").disabled = c === 0; $("phfNext").disabled = c >= count - 1;
     $("phfPrev").textContent = c > 0 ? "◀ " + c : "◀"; $("phfNext").textContent = c < count - 1 ? (c + 2) + " ▶" : "▶";
     $("phfPrev").setAttribute("aria-label", "Previous phrase"); $("phfNext").setAttribute("aria-label", "Next phrase");
-    $("phfStartEarlier").disabled = s === 0;
-    $("phfStartLater").disabled = e - s < 2;
-    $("phfEndEarlier").disabled = e - s < 2;
-    $("phfEndLater").disabled = e >= n;
-    $("phfStartEarlier").title = c > 0 ? "Take the last note of phrase " + c : "";
-    $("phfStartLater").title = c > 0 ? "Give this note to phrase " + c : "Make the first note a phrase of its own";
-    $("phfEndEarlier").title = c < count - 1 ? "Give this note to phrase " + (c + 2) : "Make the last note a phrase of its own";
-    $("phfEndLater").title = c < count - 1 ? "Take the first note of phrase " + (c + 2) : "";
   }
   function renderSplitEditor() {
     const sizes0 = phraseSizes(songNotes(spSg).length);
@@ -5358,18 +5352,23 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("prSplitView").addEventListener("click", e => { const b = e.target.closest("[data-spview]"); if (b) setSplitView(b.dataset.spview); });
   $("phfPrev").addEventListener("click", () => { const { cuts, c } = phfRange(); if (c > 0) { phfStart = cuts[c - 1]; renderSplitEditor(); } });
   $("phfNext").addEventListener("click", () => { const { cuts, c, count } = phfRange(); if (c < count - 1) { phfStart = cuts[c + 1]; renderSplitEditor(); } });
-  $("phfStartEarlier").addEventListener("click", () => { const { s } = phfRange(); phfSetStart(s - 1); });
-  $("phfStartLater").addEventListener("click", () => { const { s } = phfRange(); phfSetStart(s + 1); });
-  $("phfEndEarlier").addEventListener("click", () => { const { e } = phfRange(); phfSetEnd(e - 1); });
-  $("phfEndLater").addEventListener("click", () => { const { e } = phfRange(); phfSetEnd(e + 1); });
-  $("phfNotes").addEventListener("click", e => {
-    const b = e.target.closest(".phf-note"); if (!b) return;
+  $("phfNotes").addEventListener("click", ev => {
+    const ed = ev.target.closest("[data-edge]");
+    if (ed) {
+      const { s, e } = phfRange(), k = ed.dataset.edge;
+      if (k === "start-add") phfSetStart(s - 1); else if (k === "start-drop") phfSetStart(s + 1);
+      else if (k === "end-add") phfSetEnd(e + 1); else if (k === "end-drop") phfSetEnd(e - 1);
+      const again = $("phfNotes").querySelector('[data-edge="' + k + '"]'); if (again && ev.detail === 0) again.focus(); // keyboard: stay on the button
+      return;
+    }
+    const b = ev.target.closest(".chip"); if (!b) return;
     if (b.dataset.from != null) phfSetStart(+b.dataset.from); else if (b.dataset.to != null) phfSetEnd(+b.dataset.to + 1);
+    else playChips([b], null);
   });
   // hovering a note in a neighbor lights up every note that would move into this phrase
   $("phfNotes").addEventListener("pointerover", e => {
     $("phfNotes").querySelectorAll(".grab").forEach(x => x.classList.remove("grab"));
-    const b = e.target.closest(".phf-note"); if (!b) return;
+    const b = e.target.closest(".chip"); if (!b) return;
     if (b.dataset.from != null) $("phfNotes").querySelectorAll("[data-from]").forEach(x => { if (+x.dataset.from >= +b.dataset.from) x.classList.add("grab"); });
     else if (b.dataset.to != null) $("phfNotes").querySelectorAll("[data-to]").forEach(x => { if (+x.dataset.to <= +b.dataset.to) x.classList.add("grab"); });
   });
