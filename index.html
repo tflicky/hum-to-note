@@ -120,7 +120,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .chip.rep { display: none; }
 .chip .chname { display: none; } /* the chord chart shows the name; with fingerings hidden, show it as text */
 body.v-nofing .chip .chname, .pr-notes.names-only .chip .chname { display: inline; }
-.chip .repx { background: var(--ink); color: var(--panel); font-weight: 900; font-size: 1.35rem; line-height: 1; padding: 5px 14px; border-radius: 999px; letter-spacing: .02em; }
+.chip .repx { background: var(--ink); color: #fff; font-weight: 900; font-size: 1.35rem; line-height: 1; padding: 5px 14px; border-radius: 999px; letter-spacing: .02em; }
 .chip.out-range { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
 .out-fing .x { color: var(--danger); font-weight: 700; font-size: .8rem; max-width: 9em; text-align: center; line-height: 1.2; }
 .range-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -1956,6 +1956,9 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     }
     return { head, count, hide };
   }
+  // each repeat count gets its own color, dark enough for white text in light and dark mode
+  const REP_COLORS = { 2: "#2563EB", 3: "#059669", 4: "#7C3AED", 5: "#0E7490", 6: "#DB2777", 7: "#4D7C0F", 8: "#EA580C" };
+  const repColor = n => REP_COLORS[n] || (n >= 16 ? "#DC2626" : n > 8 ? "#B45309" : "#475569");
   function chipsHTML(list) {
     if (!list.some(isNote)) return "";
     const runs = chordRuns(list);
@@ -1973,7 +1976,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (rep ? ' rep' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '"'
         + (rep ? ' data-head="' + runs.head[i] + '"' : '') + (times ? ' data-times="' + times + '"' : '') + ' data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + (times ? ', ' + times + ' times' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>'
         + pill + (h.chart ? '<span class="chname">' + chordSymbol(m) + '</span>' : h.label) + h.html
-        + (times ? '<span class="repx" aria-hidden="true">×' + times + '</span>' : '') + '</button>';
+        + (times ? '<span class="repx" aria-hidden="true" style="background:' + repColor(times) + '">×' + times + '</span>' : '') + '</button>';
     }).join("") + insSlot(list.length, true);
   }
   function renderSeq() {
