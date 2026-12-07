@@ -2838,7 +2838,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     toast("Saved " + a.download);
   });
   // ---- Import MIDI: read a .mid file, pick its melody part, and save it as a new song ----
-  // Every note start becomes one note (the highest one sounding then); 3+ notes that spell a chord become its chord.
+  // Every note start becomes one note (the highest one sounding then); 3+ notes that spell a chord (struck or strummed) become its chord.
   // Bar lines follow the file's time signature, and a rest of a half note or more becomes a breath mark.
   function parseMidiFile(buf) {
     const d = new Uint8Array(buf);
@@ -2908,7 +2908,9 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     return null;
   }
   function midiPartToItems(mid, part) {
-    const { ppq } = mid, items = [], tol = ppq / 16;
+    // notes start "together" when each comes within tol of the one before and the whole group spans under a 16th note,
+    // so a strummed chord (its notes a few ticks apart) still counts as one chord
+    const { ppq } = mid, items = [], tol = ppq / 12, span = ppq / 4;
     const sigs = mid.timeSigs.length ? mid.timeSigs : [{ tick: 0, num: 4, den: 4 }];
     const barAt = tick => { // index of the bar a tick falls in
       let bar = 0, from = 0, len = ppq * 4;
@@ -2923,7 +2925,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const ns = part.notes;
     for (let i = 0; i < ns.length;) {
       const t0 = ns[i].tick, group = [];
-      while (i < ns.length && ns[i].tick - t0 <= tol) group.push(ns[i++]);
+      group.push(ns[i++]);
+      while (i < ns.length && ns[i].tick - group[group.length - 1].tick <= tol && ns[i].tick - t0 < span) group.push(ns[i++]);
       while (marks.length && marks[0].tick <= t0 + tol) { items.push("§" + marks.shift().text.slice(0, 80)); lastBar = barAt(t0); }
       const bar = barAt(t0);
       if (lastBar != null && bar > lastBar && items.length && !isSec(items[items.length - 1])) items.push("|");
