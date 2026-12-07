@@ -1504,7 +1504,102 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     });
     return best;
   }
-  function guitarHTML(w, big) {
+  // A playable 6-string shape for a chord: searched once per chord, then kept.
+  // Root in the bass, every chord note covered (a 4-note chord may drop its 5th), at most 4 fingers (a barre counts as one),
+  // muted strings only on the low side; the lowest, fullest shape wins, so open chords come first (C = x32010, F = 133211).
+  // The shapes guitarists learn first: open chords, then the two movable barre shapes (root on the low E or the A string).
+  const X = -1;
+  const OPEN_SHAPES = { // root pitch class + type -> frets, low E to high E
+    "0maj": [X,3,2,0,1,0], "2maj": [X,X,0,2,3,2], "4maj": [0,2,2,1,0,0], "7maj": [3,2,0,0,0,3], "9maj": [X,0,2,2,2,0],
+    "2m": [X,X,0,2,3,1], "4m": [0,2,2,0,0,0], "9m": [X,0,2,2,1,0],
+    "07": [X,3,2,3,1,0], "27": [X,X,0,2,1,2], "47": [0,2,0,1,0,0], "77": [3,2,0,0,0,1], "97": [X,0,2,0,2,0], "117": [X,2,1,2,0,2],
+    "2m7": [X,X,0,2,1,1], "4m7": [0,2,0,0,0,0], "9m7": [X,0,2,0,1,0],
+    "0maj7": [X,3,2,0,0,0], "2maj7": [X,X,0,2,2,2], "5maj7": [X,X,3,2,1,0], "9maj7": [X,0,2,1,2,0],
+    "2sus4": [X,X,0,2,3,3], "4sus4": [0,2,2,2,0,0], "9sus4": [X,0,2,2,3,0], "2sus2": [X,X,0,2,3,0], "9sus2": [X,0,2,2,0,0]
+  };
+  const BARRE_E = { maj: [0,2,2,1,0,0], m: [0,2,2,0,0,0], "7": [0,2,0,1,0,0], m7: [0,2,0,0,0,0], maj7: [0,X,1,1,0,X], sus4: [0,2,2,2,0,0] };
+  const BARRE_A = { maj: [X,0,2,2,2,0], m: [X,0,2,2,1,0], "7": [X,0,2,0,2,0], m7: [X,0,2,0,1,0], maj7: [X,0,2,1,2,0],
+    sus4: [X,0,2,2,3,0], sus2: [X,0,2,2,0,0], dim: [X,0,1,2,1,X], aug: [X,0,3,2,2,X] };
+  const shapeCache = {};
+  function guitarChordShape(root, type) {
+    const key = root + type;
+    if (key in shapeCache) return shapeCache[key];
+    if (OPEN_SHAPES[key]) return (shapeCache[key] = OPEN_SHAPES[key]);
+    const rE = (root - 4 + 12) % 12, rA = (root - 9 + 12) % 12; // fret of the root on the low E and A strings
+    const moved = (t, r) => t.map(f => f < 0 ? f : f + r);
+    const opts = [];
+    if (BARRE_E[type] && rE > 0) opts.push({ r: rE, s: moved(BARRE_E[type], rE) });
+    if (BARRE_A[type] && rA > 0) opts.push({ r: rA, s: moved(BARRE_A[type], rA) });
+    if (opts.length) return (shapeCache[key] = opts.sort((a, b) => a.r - b.r)[0].s);
+    const iv = (CHORDS[type] || CHORDS.maj).iv, pcs = iv.map(i => (root + i) % 12);
+    const opens = GSTR.map(s => s[1]);
+    let best = null, bestScore = Infinity;
+    for (let lo = 1; lo <= 10; lo++) {
+      const cand = opens.map(o => {
+        const c = [-1];
+        if (pcs.includes(o % 12)) c.push(0);
+        for (let f = lo; f <= lo + 3; f++) if (pcs.includes((o + f) % 12)) c.push(f);
+        return c;
+      });
+      const pick = [];
+      const walk = s => {
+        if (s === 6) {
+          const first = pick.findIndex(f => f >= 0);
+          if (first < 0 || first > 2 || pick.slice(first).includes(-1)) return; // 4+ strings, no muted string in the middle
+          if ((opens[first] + pick[first]) % 12 !== root) return; // root in the bass
+          const have = new Set(pick.map((f, k) => f < 0 ? -1 : (opens[k] + f) % 12));
+          const missing = pcs.filter(p => !have.has(p));
+          if (missing.length > 1 || (missing.length === 1 && (iv.length < 4 || missing[0] !== (root + 7) % 12))) return;
+          const fretted = pick.filter(f => f > 0);
+          const minF = fretted.length ? Math.min(...fretted) : 0, maxF = fretted.length ? Math.max(...fretted) : 0;
+          let fingers = fretted.length;
+          if (fingers > 4) { // needs a barre at the lowest fret: no open string can sit under it
+            const a = pick.indexOf(minF), b = pick.lastIndexOf(minF);
+            if (pick.slice(a, b + 1).includes(0)) return;
+            fingers = fretted.filter(f => f > minF).length + 1;
+            if (fingers > 4) return;
+          }
+          const openCount = pick.filter(f => f === 0).length;
+          const lastFretted = pick.map(f => f > 0).lastIndexOf(true);
+          const innerOpen = pick.filter((f, k) => f === 0 && k > first && k < lastFretted).length;
+          // big stretches, open strings up the neck, and open strings wedged between fingers are awkward
+          const score = first * 3 + maxF * 2 + fingers + missing.length * 2 + (maxF - minF >= 3 ? 3 : 0)
+            + (maxF >= 4 ? openCount * 2 : 0) + (minF >= 3 ? openCount * 4 : 0) + innerOpen * 2;
+          if (score < bestScore) { bestScore = score; best = pick.slice(); }
+          return;
+        }
+        for (const f of cand[s]) { pick.push(f); walk(s + 1); pick.pop(); }
+      };
+      walk(0);
+    }
+    return (shapeCache[key] = best);
+  }
+  function guitarChordHTML(x, big) {
+    const ch = chordOf(x), type = ch.type in CHORDS ? ch.type : "maj";
+    const root = (((chordRoot(x) + shiftNow()) % 12) + 12) % 12;
+    const shape = guitarChordShape(root, type);
+    if (!shape) return null;
+    const fretted = shape.filter(f => f > 0), maxF = fretted.length ? Math.max(...fretted) : 0;
+    const start = maxF <= 5 ? 1 : Math.min(...fretted);
+    const sc = big ? 1.6 : 1.2, X0 = start > 1 ? 22 : 12, DX = 11, Y0 = 18, DY = 15, ROWS = 5, last = 5; // room on the left for "4fr"
+    const Wd = X0 + 12 + DX * last + 6, Hd = Y0 + DY * ROWS + 16;
+    let o = '<svg width="' + Wd * sc + '" height="' + Hd * sc + '" viewBox="0 0 ' + Wd + ' ' + Hd + '" aria-hidden="true">';
+    for (let r = 0; r <= ROWS; r++) o += '<line class="' + (r === 0 && start === 1 ? 'gnut' : 'gfret') + '" x1="' + X0 + '" x2="' + (X0 + DX * last) + '" y1="' + (Y0 + r * DY) + '" y2="' + (Y0 + r * DY) + '"/>';
+    for (let k = 0; k <= last; k++) o += '<line class="gstr" x1="' + (X0 + k * DX) + '" x2="' + (X0 + k * DX) + '" y1="' + Y0 + '" y2="' + (Y0 + DY * ROWS) + '"/>';
+    if (start > 1) o += '<text class="gfr" text-anchor="end" x="' + (X0 - 7) + '" y="' + (Y0 + DY * 0.5 + 3) + '">' + start + 'fr</text>';
+    shape.forEach((f, k) => {
+      const cx = X0 + k * DX;
+      if (f < 0) o += '<text class="gsl" x="' + cx + '" y="' + (Y0 - 4) + '">×</text>';
+      else if (f === 0) o += '<circle class="gopen" cx="' + cx + '" cy="' + (Y0 - 7) + '" r="4"/>';
+      else o += '<circle class="gdot" cx="' + cx + '" cy="' + (Y0 + (f - start + 0.5) * DY) + '" r="5"/>';
+    });
+    GSTR.forEach(([n], k) => { o += '<text class="gsl' + (shape[k] >= 0 ? ' on' : '') + '" x="' + (X0 + k * DX) + '" y="' + (Hd - 3) + '">' + n + '</text>'; });
+    o += '</svg>';
+    const name = NAMES[root] + (CHORDS[type].sym || "");
+    return '<div class="fing">' + o + '<span class="x">' + name + ' chord · ' + shape.map(f => f < 0 ? "x" : f).join(maxF >= 10 ? " " : "") + '</span></div>';
+  }
+  function guitarHTML(w, big, note) {
+    if (note && chordOf(note) && inst().kind === "guitar") { const c = guitarChordHTML(note, big); if (c) return c; }
     const spot = guitarSpot(w);
     if (!spot) return '<div class="fing"><span class="x">Out of range</span></div>';
     const SS = fretSet(), NS = SS.length, last = NS - 1;
@@ -1710,7 +1805,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const label = NAMES[((w % 12) + 12) % 12] + (Math.floor(w / 12) - 1);
     if (outOfRange(x)) return { label, out: true, html: '<div class="fing out-fing"><span class="x">Too ' + (w < inst().lo ? "low" : "high") + " for " + inst().name + "</span></div>" };
     if (inst().kind === "piano") return { label, html: pianoHTML(w, big, x) };
-    if (inst().kind === "guitar") return { label, html: guitarHTML(w, big) };
+    if (inst().kind === "guitar") return { label, html: guitarHTML(w, big, x) };
     if (inst().kind === "recorder") return { label, html: recorderHTML(w, big) };
     if (inst().kind === "ocarina") return { label, html: ocarinaHTML(w, big) };
     const k = inst().kind;
