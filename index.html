@@ -117,6 +117,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 .chip { border: none; font: inherit; cursor: pointer; background: var(--brass-soft); color: var(--ink); border-radius: 10px; font-weight: 700; font-size: 1rem; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 8px; }
 .chip:hover { filter: brightness(0.96); }
 .chip.playing { outline: 3px solid var(--brass); outline-offset: 1px; }
+.chip.rep { display: none; }
+.chip .chname { display: none; } /* the chord chart shows the name; with fingerings hidden, show it as text */
+body.v-nofing .chip .chname, .pr-notes.names-only .chip .chname { display: inline; }
+.chip[data-times] { position: relative; }
+.chip .repx { position: absolute; top: 6px; right: 6px; background: var(--brass); color: #fff; font-weight: 800; font-size: .95rem; line-height: 1; padding: 4px 7px; border-radius: 8px; }
 .chip.out-range { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
 .out-fing .x { color: var(--danger); font-weight: 700; font-size: .8rem; max-width: 9em; text-align: center; line-height: 1.2; }
 .range-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -1935,9 +1940,28 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   }
   const chordNoteNames = x => { const ch = chordOf(x); if (!ch) return ""; const r = chordRoot(x); return (CHORDS[ch.type] || CHORDS.maj).iv.map(i => pcName(r + i)).join("–"); };
   function insSlot(k, end) { return '<button type="button" class="ins' + (end ? ' end' : '') + '" data-ins="' + k + '" aria-label="Add a note here" title="Add a note here">+</button>'; }
+  // Guitar chord charts: the same chord played several times in a row shows once, with "×4" on it.
+  // The repeats stay in the song (they play and can be edited); they're just hidden, along with the bar lines between them.
+  function chordRuns(list) {
+    const head = {}, count = {}, hide = new Set();
+    if (inst().kind !== "guitar") return { head, count, hide };
+    for (let i = 0; i < list.length; i++) {
+      if (!isNote(list[i]) || !chordOf(list[i])) continue;
+      const sym = chordSymbol(list[i]);
+      let n = 1, j = i + 1, last = i;
+      while (j < list.length && (list[j] === "|" || (isNote(list[j]) && chordOf(list[j]) && chordSymbol(list[j]) === sym))) {
+        if (isNote(list[j])) { n++; for (let k = last + 1; k <= j; k++) { hide.add(k); if (isNote(list[k])) head[k] = i; } last = j; }
+        j++;
+      }
+      count[i] = n; i = last;
+    }
+    return { head, count, hide };
+  }
   function chipsHTML(list) {
     if (!list.some(isNote)) return "";
+    const runs = chordRuns(list);
     return list.map((m, i) => {
+      if (runs.hide.has(i) && !isNote(m)) return "";
       if (m === "|") return '<span class="bar" aria-hidden="true"></span>';
       if (m === "~") return '<span class="breath" title="Breathe here" role="img" aria-label="Breath">’</span>';
       if (isSec(m)) return '<div class="sec-title">' + esc(m.slice(1)) + '</div>';
@@ -1945,8 +1969,11 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       const snd = soundingMidi(m);
       const sel = selState && list === getList(selState.list) && (selState.idx === i || (selState.multi && selState.multi.has(i))) ? " selected" : "";
       const h = fingHTML(m, false), ch = chordOf(m);
+      const rep = h.chart && runs.hide.has(i), times = h.chart && runs.count[i] > 1 ? runs.count[i] : 0;
       const pill = ch && !h.chart ? '<span class="chordpill' + (ch.on ? ' on' : '') + '" title="' + (ch.on ? 'Played as a chord' : 'Supporting chord') + '">' + (ch.on ? '♫ ' : '+ ') + chordSymbol(m) + '</span>' : '';
-      return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '" data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>' + pill + (h.chart ? '' : h.label) + h.html + '</button>';
+      return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (rep ? ' rep' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '"'
+        + (rep ? ' data-head="' + runs.head[i] + '"' : '') + (times ? ' data-times="' + times + '"' : '') + ' data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + (times ? ', ' + times + ' times' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>'
+        + (times ? '<span class="repx" aria-hidden="true">×' + times + '</span>' : '') + pill + (h.chart ? '<span class="chname">' + chordSymbol(m) + '</span>' : h.label) + h.html + '</button>';
     }).join("") + insSlot(list.length, true);
   }
   function renderSeq() {
@@ -3832,7 +3859,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       (c.dataset.chord || "").split(",").filter(Boolean).forEach((t, k) => tone(+t, t0 + i * step + strum * (k + 1), dur, master, 0.45));
       playTimers.push(setTimeout(() => {
         document.querySelectorAll(".chip.playing").forEach(x => x.classList.remove("playing"));
-        c.classList.add("playing");
+        const shown = c.dataset.head != null ? c.parentNode.querySelector('.chip[data-i="' + c.dataset.head + '"]') || c : c; // a hidden repeat lights up its ×N card
+        shown.classList.add("playing");
         if (which) playPos = { which, i: +c.dataset.i };
       }, i * step * 1000 + 50));
     });
@@ -4589,7 +4617,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     ocarina: '<span><i style="background:var(--ink)"></i>Cover</span><span><i style="border:1.5px solid var(--ink)"></i>Open</span><span><i style="background:linear-gradient(var(--panel) 50%, var(--ink) 50%);border:1.5px solid var(--ink)"></i>Half-cover</span><span>12-hole alto C ocarina · small holes are subholes · left hand on the left</span>',
     sax: '<span><i style="background:var(--ink)"></i>Press</span><span><i style="border:1.5px solid var(--ink)"></i>Leave up</span><span><i style="background:var(--brass)"></i>Also press</span><span>Top 3 left hand · bottom 3 right hand · palm keys show on the left, side keys on the right · tap a note to see the whole horn</span>',
     piano: '<span>Each color is one octave:</span><span><i style="background:#2563EB;border-radius:2px"></i>C3 (low)</span><span><i style="background:#059669;border-radius:2px"></i>C4 (middle C)</span><span><i style="background:#7C3AED;border-radius:2px"></i>C5 (high)</span><span>White dot = key to play · faded keys = chord notes</span>',
-    guitar: '<span><i style="background:var(--brass)"></i>Finger here</span><span><i style="border:1.5px solid var(--brass)"></i>Open string (no finger)</span><span>Strings low E → high E, left to right · thick line = nut · “5fr” = starting fret</span>'
+    guitar: '<span>1 2 3 4 = which finger (1 is your pointer finger)</span><span>○ = play the string with no finger</span><span>× = don’t play that string</span><span>Long bar = press all those strings with finger 1</span><span>×4 = play it 4 times</span>'
   };
   function updateLabels() {
     SRC_IDS.forEach(syncSrcBtn);
