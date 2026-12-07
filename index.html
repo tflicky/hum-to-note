@@ -1595,7 +1595,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     shape.map((f, k) => ({ f, k })).filter(n => n.f > 0 && !(barre && n.f === barre.f))
       .sort((p, q) => p.f - q.f || p.k - q.k).forEach((n, i) => { finger[n.k] = i + (barre ? 2 : 1); });
     const sc = big ? 1.5 : 1.1, X0 = 12, DX = 13, Y0 = 34, DY = 16, ROWS = 4, last = 5, R = 5.6;
-    const Wd = X0 + DX * last + 20, Hd = Y0 + DY * ROWS + 14;
+    const Wd = X0 + DX * last + 20, Hd = Y0 + DY * ROWS + 4;
     const name = NAMES[root] + (CHORDS[type].sym || "");
     const cy = f => Y0 + (f - start + 0.5) * DY;
     let o = '<svg width="' + Wd * sc + '" height="' + Hd * sc + '" viewBox="0 0 ' + Wd + ' ' + Hd + '" aria-hidden="true">';
@@ -1610,13 +1610,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       else if (f === 0) o += '<circle class="gcopen" cx="' + x + '" cy="' + (Y0 - 8) + '" r="3.6"/>';
       else if (finger[k]) o += '<circle class="gcdot" cx="' + x + '" cy="' + cy(f) + '" r="' + R + '"/><text class="gcnum" x="' + x + '" y="' + (cy(f) + 2.6) + '">' + finger[k] + '</text>';
     });
-    GSTR.forEach(([n], k) => { o += '<text class="gsl' + (shape[k] >= 0 ? ' on' : '') + '" x="' + (X0 + k * DX) + '" y="' + (Hd - 3) + '">' + n + '</text>'; });
     o += '</svg>';
-    const how = barre ? "Bar = finger 1" : "Numbers = fingers";
-    return '<div class="fing">' + o + '<span class="x">' + how + '</span></div>';
+    return '<div class="fing">' + o + '</div>';
   }
-  function guitarHTML(w, big, note) {
-    if (note && chordOf(note) && inst().kind === "guitar") { const c = guitarChordHTML(note, big); if (c) return c; }
+  function guitarHTML(w, big) {
     const spot = guitarSpot(w);
     if (!spot) return '<div class="fing"><span class="x">Out of range</span></div>';
     const SS = fretSet(), NS = SS.length, last = NS - 1;
@@ -1820,9 +1817,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const midiConcert = pitchOf(x);
     const w = midiConcert + shiftNow();
     const label = NAMES[((w % 12) + 12) % 12] + (Math.floor(w / 12) - 1);
+    if (inst().kind === "guitar" && chordOf(x)) { const c = guitarChordHTML(x, big); if (c) return { label, chart: true, html: c }; } // a chord chart says it all
     if (outOfRange(x)) return { label, out: true, html: '<div class="fing out-fing"><span class="x">Too ' + (w < inst().lo ? "low" : "high") + " for " + inst().name + "</span></div>" };
     if (inst().kind === "piano") return { label, html: pianoHTML(w, big, x) };
-    if (inst().kind === "guitar") return { label, html: guitarHTML(w, big, x) };
+    if (inst().kind === "guitar") return { label, html: guitarHTML(w, big) };
     if (inst().kind === "recorder") return { label, html: recorderHTML(w, big) };
     if (inst().kind === "ocarina") return { label, html: ocarinaHTML(w, big) };
     const k = inst().kind;
@@ -1947,8 +1945,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       const snd = soundingMidi(m);
       const sel = selState && list === getList(selState.list) && (selState.idx === i || (selState.multi && selState.multi.has(i))) ? " selected" : "";
       const h = fingHTML(m, false), ch = chordOf(m);
-      const pill = ch ? '<span class="chordpill' + (ch.on ? ' on' : '') + '" title="' + (ch.on ? 'Played as a chord' : 'Supporting chord') + '">' + (ch.on ? '♫ ' : '+ ') + chordSymbol(m) + '</span>' : '';
-      return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '" data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>' + pill + h.label + h.html + '</button>';
+      const pill = ch && !h.chart ? '<span class="chordpill' + (ch.on ? ' on' : '') + '" title="' + (ch.on ? 'Played as a chord' : 'Supporting chord') + '">' + (ch.on ? '♫ ' : '+ ') + chordSymbol(m) + '</span>' : '';
+      return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '" data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>' + pill + (h.chart ? '' : h.label) + h.html + '</button>';
     }).join("") + insSlot(list.length, true);
   }
   function renderSeq() {
