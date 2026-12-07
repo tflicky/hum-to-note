@@ -621,6 +621,12 @@ body.touch-dragging { -webkit-user-select: none; user-select: none; }
 .fing .gfr { font-size: 7px; fill: var(--muted); font-family: inherit; font-weight: 600; }
 .fing .gsl { font-size: 7px; fill: var(--muted); text-anchor: middle; font-family: inherit; }
 .fing .gsl.on { fill: var(--brass); font-weight: 800; }
+.fing .gcname { font-size: 12px; font-weight: 800; fill: var(--ink); text-anchor: middle; font-family: inherit; }
+.fing .gcdot { fill: var(--ink); }
+.fing .gcnum { font-size: 7.5px; font-weight: 800; fill: var(--panel); text-anchor: middle; font-family: inherit; }
+.fing .gcopen { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.fing .gcmark { font-size: 13px; fill: var(--ink); text-anchor: middle; font-family: inherit; }
+.fing .gcfr { font-size: 9px; font-weight: 700; fill: var(--ink); font-family: inherit; }
 .fing .pw.ch { fill: #7FA7D9; }
 .fing .pb.ch { fill: #3E6FB0; }
 .fing .hand-ch { text-transform: none; color: #3E6FB0; font-weight: 800; }
@@ -1579,24 +1585,35 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const root = (((chordRoot(x) + shiftNow()) % 12) + 12) % 12;
     const shape = guitarChordShape(root, type);
     if (!shape) return null;
-    const fretted = shape.filter(f => f > 0), maxF = fretted.length ? Math.max(...fretted) : 0;
-    const start = maxF <= 5 ? 1 : Math.min(...fretted);
-    const sc = big ? 1.6 : 1.2, X0 = start > 1 ? 22 : 12, DX = 11, Y0 = 18, DY = 15, ROWS = 5, last = 5; // room on the left for "4fr"
-    const Wd = X0 + 12 + DX * last + 6, Hd = Y0 + DY * ROWS + 16;
+    // Drawn like a chord chart: name on top, × / ○ over the nut, a finger number in each dot,
+    // a barre as one bar across the strings with its fret number beside it.
+    const fretted = shape.filter(f => f > 0), maxF = fretted.length ? Math.max(...fretted) : 0, minF = fretted.length ? Math.min(...fretted) : 0;
+    const start = maxF <= 4 ? 1 : minF;
+    let barre = null; // more than 4 fretted notes: the index finger lies across the lowest fret
+    if (fretted.length > 4) barre = { f: minF, a: shape.indexOf(minF), b: shape.lastIndexOf(minF) };
+    const finger = shape.map(() => 0);
+    shape.map((f, k) => ({ f, k })).filter(n => n.f > 0 && !(barre && n.f === barre.f))
+      .sort((p, q) => p.f - q.f || p.k - q.k).forEach((n, i) => { finger[n.k] = i + (barre ? 2 : 1); });
+    const sc = big ? 1.5 : 1.1, X0 = 12, DX = 13, Y0 = 34, DY = 16, ROWS = 4, last = 5, R = 5.6;
+    const Wd = X0 + DX * last + 20, Hd = Y0 + DY * ROWS + 14;
+    const name = NAMES[root] + (CHORDS[type].sym || "");
+    const cy = f => Y0 + (f - start + 0.5) * DY;
     let o = '<svg width="' + Wd * sc + '" height="' + Hd * sc + '" viewBox="0 0 ' + Wd + ' ' + Hd + '" aria-hidden="true">';
+    o += '<text class="gcname" x="' + (X0 + DX * last / 2) + '" y="13">' + name + '</text>';
     for (let r = 0; r <= ROWS; r++) o += '<line class="' + (r === 0 && start === 1 ? 'gnut' : 'gfret') + '" x1="' + X0 + '" x2="' + (X0 + DX * last) + '" y1="' + (Y0 + r * DY) + '" y2="' + (Y0 + r * DY) + '"/>';
     for (let k = 0; k <= last; k++) o += '<line class="gstr" x1="' + (X0 + k * DX) + '" x2="' + (X0 + k * DX) + '" y1="' + Y0 + '" y2="' + (Y0 + DY * ROWS) + '"/>';
-    if (start > 1) o += '<text class="gfr" text-anchor="end" x="' + (X0 - 7) + '" y="' + (Y0 + DY * 0.5 + 3) + '">' + start + 'fr</text>';
+    if (start > 1) o += '<text class="gcfr" x="' + (X0 + DX * last + R + 3) + '" y="' + (cy(start) + 3.5) + '">' + start + '</text>';
+    if (barre) o += '<rect class="gcdot" x="' + (X0 + barre.a * DX - R) + '" y="' + (cy(barre.f) - R * 0.6) + '" width="' + ((barre.b - barre.a) * DX + 2 * R) + '" height="' + (R * 1.2) + '" rx="' + (R * 0.6) + '"/>';
     shape.forEach((f, k) => {
-      const cx = X0 + k * DX;
-      if (f < 0) o += '<text class="gsl" x="' + cx + '" y="' + (Y0 - 4) + '">×</text>';
-      else if (f === 0) o += '<circle class="gopen" cx="' + cx + '" cy="' + (Y0 - 7) + '" r="4"/>';
-      else o += '<circle class="gdot" cx="' + cx + '" cy="' + (Y0 + (f - start + 0.5) * DY) + '" r="5"/>';
+      const x = X0 + k * DX;
+      if (f < 0) o += '<text class="gcmark" x="' + x + '" y="' + (Y0 - 4) + '">×</text>';
+      else if (f === 0) o += '<circle class="gcopen" cx="' + x + '" cy="' + (Y0 - 8) + '" r="3.6"/>';
+      else if (finger[k]) o += '<circle class="gcdot" cx="' + x + '" cy="' + cy(f) + '" r="' + R + '"/><text class="gcnum" x="' + x + '" y="' + (cy(f) + 2.6) + '">' + finger[k] + '</text>';
     });
     GSTR.forEach(([n], k) => { o += '<text class="gsl' + (shape[k] >= 0 ? ' on' : '') + '" x="' + (X0 + k * DX) + '" y="' + (Hd - 3) + '">' + n + '</text>'; });
     o += '</svg>';
-    const name = NAMES[root] + (CHORDS[type].sym || "");
-    return '<div class="fing">' + o + '<span class="x">' + name + ' chord · ' + shape.map(f => f < 0 ? "x" : f).join(maxF >= 10 ? " " : "") + '</span></div>';
+    const how = barre ? "Bar = finger 1" : "Numbers = fingers";
+    return '<div class="fing">' + o + '<span class="x">' + how + '</span></div>';
   }
   function guitarHTML(w, big, note) {
     if (note && chordOf(note) && inst().kind === "guitar") { const c = guitarChordHTML(note, big); if (c) return c; }
