@@ -120,8 +120,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .chip.rep { display: none; }
 .chip .chname { display: none; } /* the chord chart shows the name; with fingerings hidden, show it as text */
 body.v-nofing .chip .chname, .pr-notes.names-only .chip .chname { display: inline; }
-.chip[data-times] { position: relative; }
-.chip .repx { position: absolute; top: 6px; right: 6px; background: var(--brass); color: #fff; font-weight: 800; font-size: .95rem; line-height: 1; padding: 4px 7px; border-radius: 8px; }
+.chip .repx { background: var(--ink); color: var(--panel); font-weight: 900; font-size: 1.35rem; line-height: 1; padding: 5px 14px; border-radius: 999px; letter-spacing: .02em; }
 .chip.out-range { background: color-mix(in srgb, var(--danger) 16%, var(--panel)); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
 .out-fing .x { color: var(--danger); font-weight: 700; font-size: .8rem; max-width: 9em; text-align: center; line-height: 1.2; }
 .range-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -1973,7 +1972,8 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       const pill = ch && !h.chart ? '<span class="chordpill' + (ch.on ? ' on' : '') + '" title="' + (ch.on ? 'Played as a chord' : 'Supporting chord') + '">' + (ch.on ? '♫ ' : '+ ') + chordSymbol(m) + '</span>' : '';
       return slot + '<button type="button" class="chip' + (ch ? ' has-chord' : '') + (rep ? ' rep' : '') + (h.out ? ' out-range' : '') + sel + '" data-i="' + i + '"'
         + (rep ? ' data-head="' + runs.head[i] + '"' : '') + (times ? ' data-times="' + times + '"' : '') + ' data-play="' + snd + '" data-chord="' + chordTonesMidi(m).join(",") + '" aria-label="' + h.label + (h.out ? ' (out of range)' : '') + (ch ? ' with ' + chordSymbol(m) + ' chord' : '') + (times ? ', ' + times + ' times' : '') + '"' + (h.out ? ' title="' + inst().name + ' can\'t play this note"' : '') + '>'
-        + (times ? '<span class="repx" aria-hidden="true">×' + times + '</span>' : '') + pill + (h.chart ? '<span class="chname">' + chordSymbol(m) + '</span>' : h.label) + h.html + '</button>';
+        + pill + (h.chart ? '<span class="chname">' + chordSymbol(m) + '</span>' : h.label) + h.html
+        + (times ? '<span class="repx" aria-hidden="true">×' + times + '</span>' : '') + '</button>';
     }).join("") + insSlot(list.length, true);
   }
   function renderSeq() {
