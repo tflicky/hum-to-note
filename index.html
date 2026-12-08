@@ -5075,7 +5075,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     const step = d.ladder || 5, goal = d.goal || 0, atGoal = goal && (st.bestBpm || 0) >= goal;
     const target = Math.min(240, goal || 240, Math.max(d.bpm, st.bestBpm || 0) + step);
     const climbing = st.passed && d.bpm > (st.bestBpm || 0); // already trying a faster tempo than its best pass
-    const ladder = done && !climbing && !atGoal && target > d.bpm ? '<button type="button" class="btn" data-ladder-go="' + target + '" title="Change the step in ⚙ Options">🪜 Try ' + target + ' BPM' + (target === goal ? " (song tempo)" : "") + '</button>' : '';
+    // every step passed at this tempo: offer to go through the whole song again a bit faster
+    const allDone = done && !nxt && prSteps(d).every(k => passed(d, k)), faster = Math.min(240, d.bpm + step);
+    const ladder = allDone ? (faster > d.bpm ? '<button type="button" class="btn primary pr-next" data-restart-bpm="' + faster + '" title="Start again from the first step at a faster tempo (change +' + step + ' in ⚙ Options → Tempo ladder)">🔁 Start over at ' + faster + ' BPM</button>' : '')
+      : done && !climbing && !atGoal && target > d.bpm ? '<button type="button" class="btn" data-ladder-go="' + target + '" title="Change the step in ⚙ Options">🪜 Try ' + target + ' BPM' + (target === goal ? " (song tempo)" : "") + '</button>' : '';
     $("prStreak").innerHTML = '<span class="pr-dots" aria-hidden="true">' + dots + '</span><span class="pr-streak-text">'
       + (pr.streak ? pr.streak + " of " + PR_PASS + " clean in a row" : climbing ? "Passed ✓ at " + st.bestBpm + " BPM · now going for " + d.bpm + " BPM: " + PR_PASS + " clean in a row" : isDue(d, key) ? "↻ Review: " + PR_PASS + " clean in a row keeps it fresh" : st.passed ? "Passed ✓" + (st.bestBpm ? " at " + st.bestBpm + " BPM" : "") + (atGoal ? " 🎯 song tempo" : "") + (st.last ? " · review in " + Math.max(1, nextReviewDays(st) - daysSince(st.last)) + "d" : "") : PR_PASS + " clean runs in a row to pass")
       + '</span>' + ladder
@@ -5572,6 +5575,15 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   });
   // ----- Tempo ladder -----
   $("prStreak").addEventListener("click", e => {
+    const r = e.target.closest("[data-restart-bpm]");
+    if (r && pr) { // start the whole ladder of steps again at the faster tempo; best tempos and history stay
+      const t = +r.dataset.restartBpm, d = pr.d;
+      prSteps(d).forEach(k => { if (d.steps[k]) d.steps[k].passed = false; });
+      setBpm(t); pr.streak = 0; pr.undo = null; pr.goNext = false;
+      pr.key = prSteps(d)[0]; savePractice(); renderPractice(); window.scrollTo({ top: 0 });
+      toast("🔁 Starting over at " + t + " BPM");
+      return;
+    }
     const b = e.target.closest("[data-ladder-go]"); if (!b || !pr) return;
     const t = +b.dataset.ladderGo; setBpm(t); renderStep();
     toast("🪜 " + t + " BPM · " + PR_PASS + " clean in a row to pass at this tempo");
