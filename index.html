@@ -1146,6 +1146,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
             <div class="menu list-menu pr-opts" hidden>
               <label class="menu-field" title="How fast the song is really played. Performance runs use it, and the tempo ladder climbs toward it">🎯 Song tempo <input type="number" id="prGoal" class="goal-in" min="30" max="240" inputmode="numeric" placeholder="BPM"></label>
               <label class="menu-field">🪜 Tempo ladder <select id="prLadderStep" aria-label="How much faster each ladder step is"><option value="2">+2 BPM</option><option value="3">+3 BPM</option><option value="5">+5 BPM</option><option value="8">+8 BPM</option><option value="10">+10 BPM</option></select></label>
+              <label class="menu-field" title="Extra steps that practice two phrases back to back (1–2, 2–3, …)">🔗 In-between steps <input type="checkbox" id="prJoins" checked></label>
             </div></span>
         </div>
         <div id="prMainWrap" class="pr-layout">
@@ -4876,11 +4877,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   // Step keys: "p:k" = phrase k alone; "r:a-b" = phrases a..b played together (0-based, inclusive)
   const rangeKey = (a, b) => a === b ? "p:" + a : "r:" + a + "-" + b;
   function keyRange(key) { const [t, v] = key.split(":"); if (t === "p") return [+v, +v]; const [a, b] = v.split("-").map(Number); return [a, b]; }
+  const joinsOn = d => d.joins !== false; // the in-between steps (1–2, 2–3, …) can be turned off in ⚙ Options
   const halves = (a, b) => { const mid = a + Math.ceil((b - a + 1) / 2) - 1; return [[a, mid], [mid + 1, b]]; };
   function prSteps(d) {
     const n = d.phrases.length, set = new Set();
     for (let k = 0; k < n; k++) set.add(rangeKey(k, k));
-    for (let k = 0; k + 1 < n; k++) set.add(rangeKey(k, k + 1));
+    if (joinsOn(d) || n === 2) for (let k = 0; k + 1 < n; k++) set.add(rangeKey(k, k + 1));
     (function build(a, b) { if (b - a < 2) return; set.add(rangeKey(a, b)); halves(a, b).forEach(([x, y]) => build(x, y)); })(0, n - 1);
     // learning order: by the last phrase a step reaches, smaller steps first
     return [...set].sort((x, y) => { const [a1, b1] = keyRange(x), [a2, b2] = keyRange(y); return b1 - b2 || (b1 - a1) - (b2 - a2); });
@@ -4892,6 +4894,10 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     if (a === b) return [];
     if (b === a + 1) return [rangeKey(a, a), rangeKey(b, b)];
     const [[a1, b1], [a2, b2]] = halves(a, b);
+    if (!joinsOn(d)) { // no in-between steps: a two-phrase half becomes its two phrases
+      const part = (x, y) => y === x + 1 ? [rangeKey(x, x), rangeKey(y, y)] : [rangeKey(x, y)];
+      return [...part(a1, b1), ...part(a2, b2)];
+    }
     return [rangeKey(a1, b1), rangeKey(a2, b2), rangeKey(b1, a2)]; // both halves, plus the join across the middle
   }
   function unlocked(d, key) { return needs(d, key).every(k => passed(d, k)); }
@@ -5040,7 +5046,7 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
         + '<span class="ps-ic" aria-hidden="true">' + icon + '</span><span class="ps-name">' + stepName(d, k) + (lvl === 1 ? ' <span class="ps-kind">join</span>' : lvl === 2 ? ' <span class="ps-kind">section</span>' : '') + '</span>'
         + (flagged ? '<span class="ps-flag" title="You stumbled here in a performance run">⚑ stumbled</span>' : due ? '<span class="ps-due" title="Time for a quick review so it sticks">↻ review</span>' : st.bestBpm ? '<span class="ps-bpm">' + st.bestBpm + ' BPM</span>' : '') + '</button></li>';
     }).join("");
-    $("prLadderStep").value = String(d.ladder || 5); $("prGoal").value = d.goal || "";
+    $("prLadderStep").value = String(d.ladder || 5); $("prGoal").value = d.goal || ""; $("prJoins").checked = joinsOn(d);
     renderStep();
     renderHistory();
     $("prBpm").textContent = d.bpm;
@@ -5400,13 +5406,13 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   function saveSplits() {
     const sg = spSg, notes = songNotes(sg), cuts = [0, ...[...splitDraft].sort((x, y) => x - y), notes.length];
     const d = spFrom === "pr" && pr ? pr.d : prDataFor(sg, prInstOf(sg));
-    const fresh = [];
+    const fresh = [], editing = spView === "focus" ? phfRange().c : pr && pr.key ? Math.min(keyRange(pr.key)[0], cuts.length - 2) : 0;
     for (let k = 1; k < cuts.length; k++) fresh.push({ start: cuts[k - 1], end: cuts[k], sig: sigOf(notes, cuts[k - 1], cuts[k]) });
     // the same phrases for every instrument you practice this song on, each keeping its own progress
     prAll(prRec(sg)).forEach(x => applySplits(x, x === d ? fresh : JSON.parse(JSON.stringify(fresh)), notes.length));
     savePractice();
     const from = spFrom; closeSplitEditor(from);
-    if (from === "pr" && pr) { pr.key = nextStep(d) || prSteps(d)[0]; pr.streak = 0; pr.undo = null; $("prBanner").hidden = true; renderPractice(); }
+    if (from === "pr" && pr) { pr.key = rangeKey(editing, editing); /* back to the phrase you were editing */ pr.streak = 0; pr.undo = null; $("prBanner").hidden = true; renderPractice(); }
     toast("Phrases saved");
   }
   function applySplits(d, fresh, total) {
@@ -5585,6 +5591,13 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
   $("perfGoal").addEventListener("change", e => setGoal(e.target.value));
   $("prPerf").addEventListener("click", e => { const b = e.target.closest("[data-goal]"); if (b && pr) setGoal((pr.d.goal || pr.d.bpm) + +b.dataset.goal); });
   $("prLadderStep").addEventListener("change", e => { if (!pr) return; pr.d.ladder = +e.target.value; savePractice(); renderStep(); });
+  $("prJoins").addEventListener("change", e => {
+    if (!pr) return;
+    if (e.target.checked) delete pr.d.joins; else pr.d.joins = false;
+    savePractice();
+    if (!prSteps(pr.d).includes(pr.key)) { pr.key = nextStep(pr.d) || prSteps(pr.d)[0]; pr.streak = 0; pr.undo = null; }
+    renderPractice();
+  });
   // ----- Performance run: the whole song, mistakes don't reset anything -----
   function startPerf() {
     if (!pr) return;
