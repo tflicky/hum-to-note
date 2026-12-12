@@ -2743,9 +2743,12 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
       + '<option value="__new">＋ New folder…</option>';
   }
   function setPicking(on) { picking = on; picked = []; showSongHome(); }
-  function itemsToText(items, breaks) { // breaks: item positions that start a new line (your practice phrases)
+  // breaks: item positions where one of your practice phrases starts. With them, each phrase goes on
+  // its own line ending in a bar line, and the song's own bar lines are left out.
+  function itemsToText(items, breaks) {
     const chTxt = m => { const ch = chordOf(m); if (!ch) return ""; return "{" + (ch.on ? "*" + (CHORDS[ch.type] || CHORDS.maj).sym : chordSymbol(m)) + "}"; };
-    return items.map((m, i) => (breaks && breaks.has(i) ? "\n" : "") + (m === "|" ? "|" : m === "~" ? "~" : isSec(m) ? "\n# " + m.slice(1) + "\n" : displayLabel(m) + chTxt(m))).join(" ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+    return items.map((m, i) => (breaks && breaks.has(i) ? "|\n" : "") + (m === "|" ? (breaks ? "" : "|") : m === "~" ? "~" : isSec(m) ? "\n# " + m.slice(1) + "\n" : displayLabel(m) + chTxt(m)))
+      .filter(Boolean).join(" ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").replace(/^\|\n/, "").trim();
   }
   function readNotes(text, ss) { // concert items from typed notes, or from a song pasted off a website
     const sheet = looksLikeSheet(text), r = sheet ? parseSheet(text) : parseNotes(text, 67);
@@ -2935,7 +2938,9 @@ html, button, a, input, label, summary, .chip, .seq { touch-action: manipulation
     let breaks = null;
     if (d && d.phrases && d.phrases.length > 1) {
       const notes = songNotes(sg);
-      breaks = new Set(d.phrases.slice(1).filter(p => p.start < notes.length).map(p => notes[p.start].i));
+      breaks = new Set(d.phrases.slice(1).filter(p => p.start < notes.length).map(p => { // break before any part names and bar lines that lead into the phrase, so the bar ends the phrase before
+        let i = notes[p.start].i; while (i > 0 && (isSec(sg.items[i - 1]) || sg.items[i - 1] === "|")) i--; return i;
+      }));
     }
     return "# " + sg.name + " (" + inst().name + " notes)\n" + itemsToText(sg.items, breaks);
   }
